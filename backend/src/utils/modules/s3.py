@@ -10,7 +10,7 @@ from config import settings
 class S3Client:
     def __init__(self):
         self.session = aioboto3.Session()
-        self.config = {
+        self.config: dict[str, str | Any] = {
             "service_name": "s3",
             "endpoint_url": settings.S3_ENDPOINT_URL,
             "aws_access_key_id": settings.S3_ACCESS_KEY,
@@ -18,11 +18,11 @@ class S3Client:
             "config": Config(signature_version="s3v4"),
             "region_name": "us-east-1",
         }
-        self.public_config = {
+        self.public_config: dict[str, str | Any] = {
             **self.config,
             "endpoint_url": settings.S3_PUBLIC_URL,
         }
-        self.bucket = settings.S3_BUCKET_NAME
+        self.bucket: str = settings.S3_BUCKET_NAME
 
     async def ensure_bucket(self) -> Any:
         async with self.session.client(**self.config) as s3:

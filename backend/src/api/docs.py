@@ -29,9 +29,9 @@ async def upload_document(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     description: Annotated[str | None, Form()] = None,
 ) -> doc_model.Document:
-    ext = file.filename.split(".")[-1] if file.filename and "." in file.filename else ""
-    s3_key = f"{uuid.uuid4()}.{ext}" if ext else str(uuid.uuid4())
-    content_type = file.content_type or "application/octet-stream"
+    ext: str = file.filename.split(".")[-1] if file.filename and "." in file.filename else ""
+    s3_key: str = f"{uuid.uuid4()}.{ext}" if ext else str(uuid.uuid4())
+    content_type: str = file.content_type or "application/octet-stream"
 
     await s3_client.upload_file(file.file, s3_key, content_type)
 
@@ -70,7 +70,7 @@ async def read_document(
     if cached_doc:
         return doc_schema.DocumentCard(**json.loads(cached_doc))
 
-    db_doc = await doc_crud.get_document(session=db, doc_id=doc_id)
+    db_doc: doc_model.Document | None = await doc_crud.get_document(session=db, doc_id=doc_id)
     if db_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -99,7 +99,7 @@ async def delete_document(
     redis: Annotated[Redis, Depends(get_redis)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
-    deleted_doc = await doc_crud.delete_document(session=db, doc_id=doc_id)
+    deleted_doc: doc_model.Document | None = await doc_crud.delete_document(session=db, doc_id=doc_id)
     if deleted_doc:
         await s3_client.delete_file(deleted_doc.s3_key)
         await redis.delete(f"doc:{doc_id}")
@@ -118,7 +118,7 @@ async def update_document(
     redis: Annotated[Redis, Depends(get_redis)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> doc_model.Document:
-    updated_doc = await doc_crud.update_document(session=db, doc_id=doc_id, doc=doc)
+    updated_doc: doc_model.Document | None = await doc_crud.update_document(session=db, doc_id=doc_id, doc=doc)
     if updated_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
     await redis.delete(f"doc:{doc_id}")

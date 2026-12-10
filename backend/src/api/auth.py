@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from crud import user as user_crud
 from database.db import get_db_session
+from models.user import User
 from schemas import user as schema
 from utils import auth
 from utils.modules.limiter import limiter
@@ -19,15 +20,15 @@ router = APIRouter(prefix="/v1/auth", tags=["Auth"])
 async def login(
     request: Request, user: schema.UserLogin, response: Response, db: Annotated[AsyncSession, Depends(get_db_session)]
 ) -> Dict[str, str]:
-    db_user = await user_crud.get_user_by_phone_number(session=db, phone_number=user.phone_number)
+    db_user: User | None = await user_crud.get_user_by_phone_number(session=db, phone_number=user.phone_number)
     if not db_user:
         raise HTTPException(status_code=401, detail="Invalid phone number")
 
     if not verify_password(user.password, db_user.password):
         raise HTTPException(status_code=401, detail="Invalid password")
 
-    access_token = security.create_access_token(uid=str(db_user.id), expiry=timedelta(seconds=20))
-    refresh_token = security.create_refresh_token(uid=str(db_user.id), expiry=timedelta(days=7))
+    access_token: str = security.create_access_token(uid=str(db_user.id), expiry=timedelta(seconds=20))
+    refresh_token: str = security.create_refresh_token(uid=str(db_user.id), expiry=timedelta(days=7))
 
     response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, access_token, httponly=True, samesite="lax")
     response.set_cookie(config.JWT_REFRESH_COOKIE_NAME, refresh_token, httponly=True, samesite="lax")
@@ -39,7 +40,7 @@ async def login(
 async def refresh_access_token(
     request: Request, response: Response, user_id: Annotated[str, Depends(auth.get_refresh_token)]
 ) -> Dict[str, str]:
-    new_access_token = security.create_access_token(uid=user_id, expiry=timedelta(seconds=20))
+    new_access_token: str = security.create_access_token(uid=user_id, expiry=timedelta(seconds=20))
     response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, new_access_token, httponly=True, secure=True, samesite="lax")
     return {"status": "refreshed"}
 

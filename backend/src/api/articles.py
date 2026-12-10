@@ -31,14 +31,14 @@ async def read_article(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> Sequence[article_model.Articles] | Any:
-    cache_key = f"article:{article_id}"
+    cache_key: str = f"article:{article_id}"
     cached_article = await redis.get(cache_key)
     if cached_article:
         return json.loads(cached_article)
-    db_article = await article_crud.get_article(session=db, article_id=article_id)
+    db_article: article_model.Articles | None = await article_crud.get_article(session=db, article_id=article_id)
     if db_article is None:
         raise HTTPException(status_code=404, detail="article not found")
-    article_data = article_schema.article.model_validate(db_article).model_dump(mode="json")
+    article_data: dict[str, Any] = article_schema.article.model_validate(db_article).model_dump(mode="json")
     await redis.setex(cache_key, 600, json.dumps(article_data))
     return db_article
 
@@ -52,7 +52,7 @@ async def update_article(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> Sequence[article_model.Articles] | Any:
-    updated_article = await article_crud.update_article(session=db, article_id=article_id, article=article)
+    updated_article: article_model.Articles | None = await article_crud.update_article(session=db, article_id=article_id, article=article)
     if updated_article is None:
         raise HTTPException(status_code=404, detail="article not found")
     await db.refresh(updated_article)
@@ -68,7 +68,7 @@ async def delete_article(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> None:
-    deleted = await article_crud.delete_article(session=db, article_id=article_id)
+    deleted: bool = await article_crud.delete_article(session=db, article_id=article_id)
     if deleted:
         await redis.delete(f"article:{article_id}")
         return None

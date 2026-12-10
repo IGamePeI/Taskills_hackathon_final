@@ -10,14 +10,14 @@ from utils.enums import UserRole
 
 
 def get_token(request: Request) -> str:
-    token = request.cookies.get(settings.USER_ACCESS_TOKEN_NAME)
+    token: str | None = request.cookies.get(settings.USER_ACCESS_TOKEN_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Token not found")
     return token
 
 
 def get_refresh_token(request: Request) -> str:
-    token = request.cookies.get(settings.USER_REFRESH_TOKEN_NAME)
+    token: str | None = request.cookies.get(settings.USER_REFRESH_TOKEN_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Token not found")
     try:
@@ -53,7 +53,7 @@ async def get_current_user(
     if not user_id:
         raise HTTPException(status_code=401, detail="ID пользователя не найден в токене")
 
-    user = await crud.get_user(session=session, user_id=int(user_id))
+    user: user_model.User | None = await crud.get_user(session=session, user_id=int(user_id))
     if not user:
         raise HTTPException(status_code=401, detail="Пользователь не найден")
 
