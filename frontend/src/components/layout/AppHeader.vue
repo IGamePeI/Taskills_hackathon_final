@@ -9,7 +9,7 @@ const navigation = [
   { label: 'Сотрудники', to: '/employees' },
   { label: 'График отпусков', to: '/vacations' },
   { label: 'Документы', to: '/documents' },
-  { label: 'Справка', to: '/reference' },
+  { label: 'Справка', to: '/wiki' },
 ]
 
 function closeMenu() {
