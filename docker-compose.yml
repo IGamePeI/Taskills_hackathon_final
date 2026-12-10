@@ -49,20 +49,20 @@ services:
     networks:
       - app-network
 
-  # frontend:
-  #   build: ./frontend
-  #   container_name: frontend
-  #   restart: unless-stopped
-  #   ports:
-  #     - "80:80"
-  #   depends_on:
-  #     - backend
-  #   logging:
-  #     driver: json-file
-  #     options:
-  #       tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
-  #   networks:
-  #     - app-network
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        tag: "{{.ImageName}}|{{.Name}}|{{.ImageFullID}}|{{.FullID}}"
+    networks:
+      - app-network
 
   backend:
     build: ./backend
@@ -165,7 +165,7 @@ services:
     image: rustfs/rustfs:latest
     ports:
       - "9000:9000"
-      - "9001:9001"
+      - "9005:9001"
     environment:
       - RUSTFS_ACCESS_KEY=minioadmin
       - RUSTFS_SECRET_KEY=minioadmin
