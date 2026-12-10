@@ -7,6 +7,8 @@ import EmployeeView from '@/views/EmployeeView.vue'
 
 import VacationsView from '@/views/VacationsView.vue'
 
+import DocumentsView from '@/views/DocumentsView.vue'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -30,7 +32,7 @@ const router = createRouter({
     {
       path: '/documents',
       name: 'documents',
-      component: SectionView,
+      component: DocumentsView,
     },
     {
       path: '/reference',
