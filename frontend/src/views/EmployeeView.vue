@@ -2,11 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { employeesApi } from '@/api/employees.api'
-import type { Employee } from '@/types/employee'
+import type { EmployeeProfile } from '@/types/employee'
 
 const route = useRoute()
 
-const employee = ref<Employee | null>(null)
+const employee = ref<EmployeeProfile | null>(null)
 const isLoading = ref(true)
 const errorMessage = ref('')
 
@@ -181,10 +181,23 @@ watch(() => route.params.id, loadEmployee, { immediate: true })
             <h2>Контактная информация</h2>
           </div>
 
-          <p class="employee-card__notice">
-            Контактные данные появятся здесь после подключения безопасного
-            API профиля сотрудника.
-          </p>
+          <div class="employee-card__fields">
+            <div class="employee-field">
+              <span class="employee-field__label">Email</span>
+              <strong v-if="employee?.email" :href="`mailto:${employee.email}`">
+                {{ employee.email }}
+              </strong>
+              <strong v-else>Не указан</strong>
+            </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Телефон</span>
+              <strong v-if="employee?.phone_number" :href="`tel:${employee.phone_number}`">
+                {{ employee.phone_number }}
+              </strong>
+              <strong v-else>Не указан</strong>
+            </div>
+          </div>
         </section>
       </div>
     </template>

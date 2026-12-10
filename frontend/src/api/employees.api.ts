@@ -1,4 +1,4 @@
-import type { Employee } from '@/types/employee'
+import type { Employee, EmployeeProfile } from '@/types/employee'
 
 const API_URL = '/api/v1/users/'
 
@@ -27,9 +27,16 @@ export const employeesApi = {
   async getEmployeeById(
     id: number,
     signal?: AbortSignal,
-  ): Promise<Employee | null> {
-    const employees = await this.getEmployees('', signal)
+  ): Promise<EmployeeProfile> {
+    const response = await fetch(`${API_URL}${id}`, {
+      method: 'GET',
+      signal,
+    })
 
-    return employees.find((employee) => employee.id === id) ?? null
+    if (!response.ok) {
+      throw new Error(`Ошибка загрузки профиля: ${response.status}`)
+    }
+
+    return response.json() as Promise<EmployeeProfile>
   },
 }
