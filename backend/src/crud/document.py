@@ -1,0 +1,54 @@
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models import document as doc_model
+from schemas import document as doc_schema
+
+
+async def get_document(session: AsyncSession, doc_id: int) -> doc_model.Document | None:
+    result = await session.execute(select(doc_model.Document).filter(doc_model.Document.id == doc_id))
+    return result.scalar_one_or_none()
+
+
+async def get_documents(
+    session: AsyncSession, category: str | None = None, search: str | None = None
+) -> list[doc_model.Document]:
+    query = select(doc_model.Document).order_by(doc_model.Document.created_at.desc())
+    if category:
+        query = query.filter(doc_model.Document.category == category)
+    if search:
+        query = query.filter(doc_model.Document.title.ilike(f"%{search}%"))
+    result = await session.execute(query)
+    return list(result.scalars().all())
+
+
+async def create_document(session: AsyncSession, doc: doc_schema.DocumentCreate) -> doc_model.Document:
+    db_doc = doc_model.Document(**doc.model_dump())
+    session.add(db_doc)
+    await session.flush()
+    await session.refresh(db_doc)
+    return db_doc
+
+
+async def update_document(
+    session: AsyncSession, doc_id: int, doc: doc_schema.DocumentUpdate
+) -> doc_model.Document | None:
+    db_doc = await get_document(session=session, doc_id=doc_id)
+    if db_doc:
+        for key, value in doc.model_dump(exclude_unset=True).items():
+            setattr(db_doc, key, value)
+        session.add(db_doc)
+        await session.flush()
+        await session.refresh(db_doc)
+        return db_doc
+    return None
+
+
+async def delete_document(session: AsyncSession, doc_id: int) -> doc_model.Document | None:
+    db_doc = await get_document(session=session, doc_id=doc_id)
+    if db_doc:
+        await session.delete(db_doc)
+        await session.flush()
+        return db_doc
+    return None
+

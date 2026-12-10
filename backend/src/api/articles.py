@@ -1,0 +1,76 @@
+import json
+from typing import Annotated, Any, Sequence
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from crud import article as article_crud
+from database.db import get_db_session
+from models import article as article_model
+from schemas import article as article_schema
+from utils.modules.limiter import limiter
+from utils.modules.redis import get_redis
+
+router = APIRouter(prefix="/v1/articles", tags=["articles"])
+
+
+@router.post("/", response_model=article_schema.article, status_code=201)
+@limiter.limit("5/second")
+async def create_article(
+    request: Request, article: article_schema.articleCreate, db: Annotated[AsyncSession, Depends(get_db_session)]
+) -> Sequence[article_model.Articles] | Any:
+    return await article_crud.create_article(session=db, article=article)
+
+
+@router.get("/{article_id}", response_model=article_schema.article)
+@limiter.limit("5/second")
+async def read_article(
+    request: Request,
+    article_id: int,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+) -> Sequence[article_model.Articles] | Any:
+    cache_key = f"article:{article_id}"
+    cached_article = await redis.get(cache_key)
+    if cached_article:
+        return json.loads(cached_article)
+    db_article = await article_crud.get_article(session=db, article_id=article_id)
+    if db_article is None:
+        raise HTTPException(status_code=404, detail="article not found")
+    article_data = article_schema.article.model_validate(db_article).model_dump(mode="json")
+    await redis.setex(cache_key, 600, json.dumps(article_data))
+    return db_article
+
+
+@router.patch("/{article_id}", response_model=article_schema.article)
+@limiter.limit("5/second")
+async def update_article(
+    request: Request,
+    article_id: int,
+    article: article_schema.articleUpdate,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+) -> Sequence[article_model.Articles] | Any:
+    updated_article = await article_crud.update_article(session=db, article_id=article_id, article=article)
+    if updated_article is None:
+        raise HTTPException(status_code=404, detail="article not found")
+    await db.refresh(updated_article)
+    await redis.delete(f"article:{article_id}")
+    return updated_article
+
+
+@router.delete("/{article_id}", status_code=204)
+@limiter.limit("5/second")
+async def delete_article(
+    request: Request,
+    article_id: int,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+) -> None:
+    deleted = await article_crud.delete_article(session=db, article_id=article_id)
+    if deleted:
+        await redis.delete(f"article:{article_id}")
+        return None
+    else:
+        raise HTTPException(status_code=404, detail="article not found")
