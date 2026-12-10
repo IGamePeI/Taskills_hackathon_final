@@ -15,7 +15,9 @@ class VacationCreate(BaseModel):
     # pyrefly: ignore[unannotated-return]
     def check_dates(self):
         if self.end_date < self.start_date:
-            raise ValueError("Дата окончания отпуска не может быть раньше даты начала")
+            raise ValueError(
+                "Дата окончания отпуска не может быть раньше даты начала"
+            )
         return self
 
 

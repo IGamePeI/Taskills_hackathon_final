@@ -2,7 +2,15 @@ import json
 import uuid
 from typing import Annotated, Sequence
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +37,11 @@ async def upload_document(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     description: Annotated[str | None, Form()] = None,
 ) -> doc_model.Document:
-    ext: str = file.filename.split(".")[-1] if file.filename and "." in file.filename else ""
+    ext: str = (
+        file.filename.split(".")[-1]
+        if file.filename and "." in file.filename
+        else ""
+    )
     s3_key: str = f"{uuid.uuid4()}.{ext}" if ext else str(uuid.uuid4())
     content_type: str = file.content_type or "application/octet-stream"
 
@@ -54,7 +66,9 @@ async def list_documents(
     category: str | None = None,
     search: str | None = None,
 ) -> Sequence[doc_model.Document]:
-    return await doc_crud.get_documents(session=db, category=category, search=search)
+    return await doc_crud.get_documents(
+        session=db, category=category, search=search
+    )
 
 
 @router.get("/{doc_id}", response_model=doc_schema.DocumentCard)
@@ -70,7 +84,9 @@ async def read_document(
     if cached_doc:
         return doc_schema.DocumentCard(**json.loads(cached_doc))
 
-    db_doc: doc_model.Document | None = await doc_crud.get_document(session=db, doc_id=doc_id)
+    db_doc: doc_model.Document | None = await doc_crud.get_document(
+        session=db, doc_id=doc_id
+    )
     if db_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -86,7 +102,9 @@ async def read_document(
         updated_at=db_doc.updated_at,
         file_url=file_url,
     )
-    await redis.setex(cache_key, 3000, json.dumps(card_data.model_dump(mode="json")))
+    await redis.setex(
+        cache_key, 3000, json.dumps(card_data.model_dump(mode="json"))
+    )
     return card_data
 
 
@@ -99,7 +117,9 @@ async def delete_document(
     redis: Annotated[Redis, Depends(get_redis)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
-    deleted_doc: doc_model.Document | None = await doc_crud.delete_document(session=db, doc_id=doc_id)
+    deleted_doc: doc_model.Document | None = await doc_crud.delete_document(
+        session=db, doc_id=doc_id
+    )
     if deleted_doc:
         await s3_client.delete_file(deleted_doc.s3_key)
         await redis.delete(f"doc:{doc_id}")
@@ -118,7 +138,9 @@ async def update_document(
     redis: Annotated[Redis, Depends(get_redis)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> doc_model.Document:
-    updated_doc: doc_model.Document | None = await doc_crud.update_document(session=db, doc_id=doc_id, doc=doc)
+    updated_doc: doc_model.Document | None = await doc_crud.update_document(
+        session=db, doc_id=doc_id, doc=doc
+    )
     if updated_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
     await redis.delete(f"doc:{doc_id}")

@@ -18,9 +18,13 @@ router = APIRouter(prefix="/v1/users", tags=["Users"])
 @router.post("/", response_model=user_schema.User, status_code=201)
 @limiter.limit("5/second")
 async def create_user(
-    request: Request, user: user_schema.UserCreate, db: Annotated[AsyncSession, Depends(get_db_session)]
+    request: Request,
+    user: user_schema.UserCreate,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Sequence[user_model.User] | Any:
-    db_user: user_model.User | None = await user_crud.get_user_by_phone_number(session=db, phone_number=user.phone_number)
+    db_user: user_model.User | None = await user_crud.get_user_by_phone_number(
+        session=db, phone_number=user.phone_number
+    )
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")
     return await user_crud.create_user(session=db, user=user)
@@ -38,12 +42,35 @@ async def read_user(
     cached_user = await redis.get(cache_key)
     if cached_user:
         return json.loads(cached_user)
-    db_user: user_model.User | None = await user_crud.get_user(session=db, user_id=user_id)
+    db_user: user_model.User | None = await user_crud.get_user(
+        session=db, user_id=user_id
+    )
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    user_data: dict[str, Any] = user_schema.User.model_validate(db_user).model_dump(mode="json")
+    user_data: dict[str, Any] = user_schema.User.model_validate(
+        db_user
+    ).model_dump(mode="json")
     await redis.setex(cache_key, 600, json.dumps(user_data))
     return db_user
+
+
+@router.get("/", response_model=list[user_schema.UserShort])
+@limiter.limit("5/second")
+async def list_users(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    name: str | None = None,
+    last_name: str | None = None,
+    subdivision: int | None = None,
+    phone_number: str | None = None,
+) -> Sequence[user_model.User]:
+    return await user_crud.get_users(
+        session=db,
+        subdivision=subdivision,
+        name=name,
+        last_name=last_name,
+        phone_number=phone_number,
+    )
 
 
 @router.patch("/{user_id}", response_model=user_schema.User)
@@ -55,7 +82,9 @@ async def update_user(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> Sequence[user_model.User] | Any:
-    updated_user: user_model.User | None = await user_crud.update_user(session=db, user_id=user_id, user=user)
+    updated_user: user_model.User | None = await user_crud.update_user(
+        session=db, user_id=user_id, user=user
+    )
     if updated_user is None:
         raise HTTPException(status_code=404, detail="User not found")
     await db.refresh(updated_user)

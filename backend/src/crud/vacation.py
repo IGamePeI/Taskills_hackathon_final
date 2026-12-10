@@ -10,8 +10,12 @@ from models import vacation as vac_model
 from schemas import vacation as vac_schema
 
 
-async def get_vacation(session: AsyncSession, vacation_id: int) -> vac_model.Vacation | None:
-    result: Result[tuple[vac_model.Vacation]] = await session.execute(select(vac_model.Vacation).filter(vac_model.Vacation.id == vacation_id))
+async def get_vacation(
+    session: AsyncSession, vacation_id: int
+) -> vac_model.Vacation | None:
+    result: Result[tuple[vac_model.Vacation]] = await session.execute(
+        select(vac_model.Vacation).filter(vac_model.Vacation.id == vacation_id)
+    )
     return result.scalar_one_or_none()
 
 
@@ -23,7 +27,11 @@ async def get_vacations(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[vac_model.Vacation]:
-    query: Select[tuple[vac_model.Vacation]] = select(vac_model.Vacation).join(vac_model.Vacation.user).order_by(vac_model.Vacation.start_date.asc())
+    query: Select[tuple[vac_model.Vacation]] = (
+        select(vac_model.Vacation)
+        .join(vac_model.Vacation.user)
+        .order_by(vac_model.Vacation.start_date.asc())
+    )
 
     if subdivision:
         query = query.filter(user_model.User.subdivision == subdivision)
@@ -40,7 +48,9 @@ async def get_vacations(
     return list(result.scalars().unique().all())
 
 
-async def create_vacation(session: AsyncSession, vacation: vac_schema.VacationCreate) -> vac_model.Vacation:
+async def create_vacation(
+    session: AsyncSession, vacation: vac_schema.VacationCreate
+) -> vac_model.Vacation:
     db_vac = vac_model.Vacation(**vacation.model_dump())
     session.add(db_vac)
     await session.flush()
@@ -51,7 +61,9 @@ async def create_vacation(session: AsyncSession, vacation: vac_schema.VacationCr
 async def update_vacation(
     session: AsyncSession, vacation_id: int, vacation: vac_schema.VacationUpdate
 ) -> vac_model.Vacation | None:
-    db_vac: vac_model.Vacation | None = await get_vacation(session=session, vacation_id=vacation_id)
+    db_vac: vac_model.Vacation | None = await get_vacation(
+        session=session, vacation_id=vacation_id
+    )
     if db_vac:
         for key, value in vacation.model_dump(exclude_unset=True).items():
             setattr(db_vac, key, value)
@@ -63,7 +75,9 @@ async def update_vacation(
 
 
 async def delete_vacation(session: AsyncSession, vacation_id: int) -> bool:
-    db_vac: vac_model.Vacation | None = await get_vacation(session=session, vacation_id=vacation_id)
+    db_vac: vac_model.Vacation | None = await get_vacation(
+        session=session, vacation_id=vacation_id
+    )
     if db_vac:
         await session.delete(db_vac)
         await session.flush()

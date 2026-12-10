@@ -30,14 +30,14 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 120
+line-length = 80
 lint.select = ["E", "F", "W", "I", "C", "B", "A", "RUF", "FAST"]
 lint.ignore = ["E501", "B008"]
 target-version = "py312"
 exclude = ["tests/*", "pyproject.toml", ".venv/*"]
 
 [tool.black]
-line-length = 120
+line-length = 80
 target-version = ["py312"]
 
 [tool.mypy]

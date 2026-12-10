@@ -32,7 +32,9 @@ class S3Client:
                 await s3.create_bucket(Bucket=self.bucket)
 
     # pyrefly: ignore[implicit-any-parameter]
-    async def upload_file(self, file_obj, object_name: str, content_type: str) -> str:
+    async def upload_file(
+        self, file_obj, object_name: str, content_type: str
+    ) -> str:
         async with self.session.client(**self.config) as s3:
             await s3.upload_fileobj(
                 file_obj,
@@ -46,7 +48,9 @@ class S3Client:
         async with self.session.client(**self.config) as s3:
             await s3.delete_object(Bucket=self.bucket, Key=object_name)
 
-    async def get_presigned_url(self, object_name: str, expires_in: int = 3600) -> str:
+    async def get_presigned_url(
+        self, object_name: str, expires_in: int = 3600
+    ) -> str:
         async with self.session.client(**self.public_config) as s3:
             return await s3.generate_presigned_url(
                 "get_object",

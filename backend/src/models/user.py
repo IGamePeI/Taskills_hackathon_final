@@ -16,13 +16,20 @@ class User(Base):
     patronymic: Mapped[str] = mapped_column(String(50), nullable=False)
 
     email: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-    phone_number: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    phone_number: Mapped[str] = mapped_column(
+        String(20), unique=True, index=True
+    )
     password: Mapped[str] = mapped_column(String(256), nullable=False)
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.WORKER, nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole), default=UserRole.WORKER, nullable=False
+    )
     position: Mapped[str] = mapped_column(String(50), nullable=False)
     subdivision: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    created_at: Mapped[datetime] = mapped_column(server_default=text("TIMEZONE('utc', now())"))
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=text("TIMEZONE('utc', now())")
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        server_default=text("TIMEZONE('utc', now())"), onupdate=text("TIMEZONE('utc', now())")
+        server_default=text("TIMEZONE('utc', now())"),
+        onupdate=text("TIMEZONE('utc', now())"),
     )

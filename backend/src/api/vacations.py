@@ -24,7 +24,9 @@ async def create_vacation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> vac_model.Vacation:
-    target_user: user_model.User | None = await user_crud.get_user(session=db, user_id=vacation.user_id)
+    target_user: user_model.User | None = await user_crud.get_user(
+        session=db, user_id=vacation.user_id
+    )
     if not target_user:
         raise HTTPException(status_code=404, detail="Worker not found")
     return await vac_crud.create_vacation(session=db, vacation=vacation)
@@ -70,7 +72,9 @@ async def update_vacation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> vac_model.Vacation:
-    updated_vac: vac_model.Vacation | None = await vac_crud.update_vacation(session=db, vacation_id=vacation_id, vacation=vacation)
+    updated_vac: vac_model.Vacation | None = await vac_crud.update_vacation(
+        session=db, vacation_id=vacation_id, vacation=vacation
+    )
     if updated_vac is None:
         raise HTTPException(status_code=404, detail="Not found")
     return updated_vac
@@ -84,7 +88,9 @@ async def delete_vacation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
-    deleted = await vac_crud.delete_vacation(session=db, vacation_id=vacation_id)
+    deleted = await vac_crud.delete_vacation(
+        session=db, vacation_id=vacation_id
+    )
     if not deleted:
         raise HTTPException(status_code=404, detail="Not found")
     return None

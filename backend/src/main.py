@@ -58,4 +58,6 @@ instrumentator.instrument(
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", reload=False, use_colors=False, host="0.0.0.0", port=8090)
+    uvicorn.run(
+        "main:app", reload=False, use_colors=False, host="0.0.0.0", port=8090
+    )

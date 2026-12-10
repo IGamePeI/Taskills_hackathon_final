@@ -18,35 +18,68 @@ router = APIRouter(prefix="/v1/auth", tags=["Auth"])
 @router.post("/login")
 @limiter.limit("5/second")
 async def login(
-    request: Request, user: schema.UserLogin, response: Response, db: Annotated[AsyncSession, Depends(get_db_session)]
+    request: Request,
+    user: schema.UserLogin,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Dict[str, str]:
-    db_user: User | None = await user_crud.get_user_by_phone_number(session=db, phone_number=user.phone_number)
+    db_user: User | None = await user_crud.get_user_by_phone_number(
+        session=db, phone_number=user.phone_number
+    )
     if not db_user:
         raise HTTPException(status_code=401, detail="Invalid phone number")
 
     if not verify_password(user.password, db_user.password):
         raise HTTPException(status_code=401, detail="Invalid password")
 
-    access_token: str = security.create_access_token(uid=str(db_user.id), expiry=timedelta(seconds=20))
-    refresh_token: str = security.create_refresh_token(uid=str(db_user.id), expiry=timedelta(days=7))
+    access_token: str = security.create_access_token(
+        uid=str(db_user.id), expiry=timedelta(seconds=20)
+    )
+    refresh_token: str = security.create_refresh_token(
+        uid=str(db_user.id), expiry=timedelta(days=7)
+    )
 
-    response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, access_token, httponly=True, samesite="lax")
-    response.set_cookie(config.JWT_REFRESH_COOKIE_NAME, refresh_token, httponly=True, samesite="lax")
+    response.set_cookie(
+        config.JWT_ACCESS_COOKIE_NAME,
+        access_token,
+        httponly=True,
+        samesite="lax",
+    )
+    response.set_cookie(
+        config.JWT_REFRESH_COOKIE_NAME,
+        refresh_token,
+        httponly=True,
+        samesite="lax",
+    )
     response.set_cookie("is_login", "True", httponly=False, samesite="lax")
     return {"user_access_token": access_token}
 
 
-@router.post("/refresh", dependencies=[Depends(security.refresh_token_required)])
+@router.post(
+    "/refresh", dependencies=[Depends(security.refresh_token_required)]
+)
 async def refresh_access_token(
-    request: Request, response: Response, user_id: Annotated[str, Depends(auth.get_refresh_token)]
+    request: Request,
+    response: Response,
+    user_id: Annotated[str, Depends(auth.get_refresh_token)],
 ) -> Dict[str, str]:
-    new_access_token: str = security.create_access_token(uid=user_id, expiry=timedelta(seconds=20))
-    response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, new_access_token, httponly=True, secure=True, samesite="lax")
+    new_access_token: str = security.create_access_token(
+        uid=user_id, expiry=timedelta(seconds=20)
+    )
+    response.set_cookie(
+        config.JWT_ACCESS_COOKIE_NAME,
+        new_access_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+    )
     return {"status": "refreshed"}
 
 
 @router.get("/me", response_model=schema.User)
-async def get_current_user(user_data: Annotated[schema.User, Depends(auth.get_current_user)]) -> schema.User:
+async def get_current_user(
+    user_data: Annotated[schema.User, Depends(auth.get_current_user)],
+) -> schema.User:
     return user_data
 
 
