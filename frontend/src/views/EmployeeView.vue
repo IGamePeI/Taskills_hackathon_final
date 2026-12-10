@@ -1,97 +1,194 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { employeesApi } from '@/api/employees.api'
+import type { Employee } from '@/types/employee'
 
 const route = useRoute()
 
-const employeeId = computed(() => String(route.params.id))
+const employee = ref<Employee | null>(null)
+const isLoading = ref(true)
+const errorMessage = ref('')
+
+let currentController: AbortController | null = null
+
+// составляем ФИО в привычном порядке
+const fullName = computed(() => {
+  if (!employee.value) return ''
+
+  return [
+    employee.value.last_name,
+    employee.value.name,
+    employee.value.patronymic,
+  ]
+    .filter(Boolean)
+    .join(' ')
+})
+
+// формируем инициалы для аватара
+const initials = computed(() => {
+  if (!employee.value) return ''
+
+  return `${employee.value.last_name.charAt(0)}${employee.value.name.charAt(0)}`
+})
+
+// загружаем данные сотрудника
+async function loadEmployee() {
+  currentController?.abort()
+
+  const controller = new AbortController()
+  currentController = controller
+
+  employee.value = null
+  errorMessage.value = ''
+  isLoading.value = true
+
+  const id = Number(route.params.id)
+
+  if (!Number.isInteger(id) || id <= 0) {
+    errorMessage.value = 'Некорректный идентификатор сотрудника'
+    isLoading.value = false
+    return
+  }
+
+  try {
+    employee.value = await employeesApi.getEmployeeById(
+      id,
+      controller.signal,
+    )
+
+    if (!employee.value) {
+      errorMessage.value = 'Сотрудник не найден'
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return
+    }
+
+    errorMessage.value =
+      error instanceof Error
+        ? error.message
+        : 'Не удалось загрузить информацию о сотруднике'
+  } finally {
+    if (currentController === controller) {
+      isLoading.value = false
+    }
+  }
+}
+
+// загружаем профиль при открытии страницы и изменении id
+watch(() => route.params.id, loadEmployee, { immediate: true })
 </script>
 
 <template>
   <section class="employee-profile">
     <RouterLink to="/employees" class="employee-profile__back">
-      Вернуться к сотрудникам
+      К списку сотрудников
     </RouterLink>
 
-    <span class="employee-profile__kicker">СПРАВОЧНИК СОТРУДНИКОВ</span>
-
-    <h1>Профиль сотрудника</h1>
-
-    <p>Здесь будет подробная информация о сотруднике.</p>
-
-    <div class="employee-profile__info">
-      <span>Идентификатор сотрудника</span>
-      <strong>{{ employeeId }}</strong>
+    <div v-if="isLoading" class="employee-profile__state">
+      <span class="employee-profile__loader"></span>
+      <p>Загружаем профиль сотрудника...</p>
     </div>
+
+    <div v-else-if="errorMessage" class="employee-profile__state">
+      <h1>Не удалось открыть профиль</h1>
+      <p>{{ errorMessage }}</p>
+
+      <button
+        type="button"
+        class="employee-profile__retry"
+        @click="loadEmployee"
+      >
+        Повторить загрузку
+      </button>
+    </div>
+
+    <template v-else-if="employee">
+      <div class="employee-profile__heading">
+        <span class="employee-profile__kicker">
+          СПРАВОЧНИК СОТРУДНИКОВ
+        </span>
+
+        <div class="employee-profile__main">
+          <div class="employee-profile__avatar">
+            {{ initials }}
+          </div>
+
+          <div class="employee-profile__identity">
+            <h1>{{ fullName }}</h1>
+            <p>{{ employee.position || 'Должность не указана' }}</p>
+          </div>
+        </div>
+
+        <span class="employee-profile__status">
+          Сотрудник компании
+        </span>
+      </div>
+
+      <div class="employee-profile__content">
+        <section class="employee-card">
+          <div class="employee-card__heading">
+            <span class="employee-card__number">01</span>
+            <h2>Основная информация</h2>
+          </div>
+
+          <div class="employee-card__fields">
+            <div class="employee-field">
+              <span class="employee-field__label">Фамилия</span>
+              <strong>{{ employee.last_name || 'Не указана' }}</strong>
+            </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Имя</span>
+              <strong>{{ employee.name || 'Не указано' }}</strong>
+            </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Отчество</span>
+              <strong>{{ employee.patronymic || 'Не указано' }}</strong>
+            </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Идентификатор</span>
+              <strong>#{{ employee.id }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="employee-card">
+          <div class="employee-card__heading">
+            <span class="employee-card__number">02</span>
+            <h2>Рабочая информация</h2>
+          </div>
+
+          <div class="employee-card__fields">
+            <div class="employee-field">
+              <span class="employee-field__label">Должность</span>
+              <strong>{{ employee.position || 'Не указана' }}</strong>
+            </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Подразделение</span>
+              <strong>{{ employee.subdivision || 'Не указано' }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="employee-card employee-card--contacts">
+          <div class="employee-card__heading">
+            <span class="employee-card__number">03</span>
+            <h2>Контактная информация</h2>
+          </div>
+
+          <p class="employee-card__notice">
+            Контактные данные появятся здесь после подключения безопасного
+            API профиля сотрудника.
+          </p>
+        </section>
+      </div>
+    </template>
   </section>
 </template>
 
-<style scoped lang="scss">
-@use '../assets/styles/variables' as *;
-
-.employee-profile {
-  width: min(calc(100% - 64px), var(--content-width));
-  min-height: 620px;
-  margin: 0 auto;
-  padding: 82px 0 100px;
-
-  h1 {
-    margin: var(--space-3) 0;
-    font-size: clamp(2.8rem, 5vw, 4.5rem);
-    font-weight: 850;
-  }
-
-  > p {
-    color: var(--color-ink-soft);
-  }
-}
-
-.employee-profile__back {
-  display: inline-block;
-  margin-bottom: var(--space-8);
-  color: var(--color-forest);
-  font-size: 13px;
-  font-weight: 700;
-
-  &:hover {
-    color: var(--color-green-hover);
-  }
-}
-
-.employee-profile__kicker {
-  display: block;
-  color: var(--color-muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.13em;
-}
-
-.employee-profile__info {
-  display: flex;
-  max-width: 420px;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-8);
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-
-  span {
-    color: var(--color-muted);
-    font-size: 12px;
-  }
-
-  strong {
-    color: var(--color-forest);
-    font-size: 18px;
-  }
-}
-
-@media (max-width: $mobile) {
-  .employee-profile {
-    width: calc(100% - 32px);
-    padding-top: var(--space-12);
-  }
-}
-</style>
+<style scoped lang="scss" src="../assets/styles/employee.scss"></style>

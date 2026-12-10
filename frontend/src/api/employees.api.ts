@@ -3,6 +3,7 @@ import type { Employee } from '@/types/employee'
 const API_URL = '/api/v1/users/'
 
 export const employeesApi = {
+  // получаем список сотрудников
   async getEmployees(search = '', signal?: AbortSignal): Promise<Employee[]> {
     const url = new URL(API_URL, window.location.origin)
 
@@ -20,5 +21,15 @@ export const employeesApi = {
     }
 
     return response.json() as Promise<Employee[]>
+  },
+
+  // находим сотрудника по идентификатору
+  async getEmployeeById(
+    id: number,
+    signal?: AbortSignal,
+  ): Promise<Employee | null> {
+    const employees = await this.getEmployees('', signal)
+
+    return employees.find((employee) => employee.id === id) ?? null
   },
 }
