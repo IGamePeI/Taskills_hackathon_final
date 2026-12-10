@@ -1,13 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
-import SectionView from '@/views/SectionView.vue'
 
 import EmployeesView from '@/views/EmployeesView.vue'
 import EmployeeView from '@/views/EmployeeView.vue'
 
 import VacationsView from '@/views/VacationsView.vue'
+
 import DocumentsView from '@/views/DocumentsView.vue'
+
 import WikiView from '@/views/WikiView.vue'
+import ArticleView from '@/views/ArticleView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -39,7 +41,11 @@ const router = createRouter({
       name: 'wiki',
       component: WikiView,
     },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
+    {
+      path: '/wiki/:id',
+      name: 'article',
+      component: ArticleView,
+    },
   ],
 })
 

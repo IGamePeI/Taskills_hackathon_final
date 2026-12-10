@@ -62,17 +62,6 @@ async function loadArticles(initial = false) {
   }
 }
 
-// сокращаем текст статьи для карточки
-function getPreview(content: string): string {
-  const plainText = content.replace(/<[^>]*>/g, '').trim()
-
-  if (plainText.length > 150) {
-    return `${plainText.slice(0, 150)}...`
-  }
-
-  return plainText
-}
-
 // форматируем дату обновления
 function formatDate(date: string): string {
   return new Date(date).toLocaleDateString('ru-RU', {
@@ -220,9 +209,10 @@ onUnmounted(() => {
     </div>
 
     <div v-else class="wiki-grid">
-      <article
+      <RouterLink
         v-for="article in articles"
         :key="article.id"
+        :to="`/wiki/${article.id}`"
         class="wiki-card"
       >
         <div class="wiki-card__top">
@@ -254,21 +244,14 @@ onUnmounted(() => {
 
         <h3>{{ article.title }}</h3>
 
-        <p class="wiki-card__description">
-          {{ getPreview(article.content) || 'Описание отсутствует.' }}
-        </p>
-
         <div class="wiki-card__footer">
           <span>Обновлено {{ formatDate(article.updated_at) }}</span>
 
-          <RouterLink
-            :to="`/reference/${article.id}`"
-            class="wiki-card__link"
-          >
+          <span class="wiki-card__link">
             Читать статью
-          </RouterLink>
+          </span>
         </div>
-      </article>
+      </RouterLink>
     </div>
   </section>
 </template>
