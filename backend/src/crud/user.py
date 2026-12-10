@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Select
@@ -14,8 +14,7 @@ async def get_user(
     result: Result[tuple[user_model.User]] = await session.execute(
         select(user_model.User).filter(user_model.User.id == user_id)
     )
-    user: user_model.User | None = result.scalar_one_or_none()
-    return user
+    return result.scalar_one_or_none()
 
 
 async def get_user_by_phone_number(
@@ -26,27 +25,40 @@ async def get_user_by_phone_number(
             user_model.User.phone_number == phone_number
         )
     )
-    user: user_model.User | None = result.scalar_one_or_none()
-    return user
+    return result.scalar_one_or_none()
 
 
 async def get_users(
     session: AsyncSession,
     name: str | None = None,
     last_name: str | None = None,
-    subdivision: int | None = None,
+    subdivision: str | None = None,
     phone_number: str | None = None,
+    search: str | None = None,
 ) -> list[user_model.User]:
-    query: Select[tuple[user_model.User]] = select(user_model.User)
+    query: Select[tuple[user_model.User]] = select(user_model.User).order_by(
+        user_model.User.last_name.asc()
+    )
 
     if subdivision:
         query = query.filter(user_model.User.subdivision == subdivision)
     if name:
-        query = query.filter(user_model.User.name == name)
+        query = query.filter(user_model.User.name.ilike(f"%{name}%"))
     if last_name:
-        query = query.filter(user_model.User.last_name == last_name)
+        query = query.filter(user_model.User.last_name.ilike(f"%{last_name}%"))
     if phone_number:
         query = query.filter(user_model.User.phone_number == phone_number)
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(
+            or_(
+                user_model.User.name.ilike(pattern),
+                user_model.User.last_name.ilike(pattern),
+                user_model.User.patronymic.ilike(pattern),
+                user_model.User.position.ilike(pattern),
+                user_model.User.subdivision.ilike(pattern),
+            )
+        )
 
     result = await session.execute(query)
     return list(result.scalars().unique().all())

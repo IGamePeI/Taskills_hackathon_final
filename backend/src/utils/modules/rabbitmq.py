@@ -1,0 +1,73 @@
+import asyncio
+import json
+
+import aio_pika
+from aio_pika.abc import AbstractIncomingMessage
+
+from config import settings
+from crud import notification as notif_crud
+from database.db import async_session
+from schemas.notification import NotificationEvent
+
+
+class RabbitMQClient:
+    def __init__(self):
+        self.connection: aio_pika.abc.AbstractRobustConnection | None = None
+        self.channel: aio_pika.abc.AbstractChannel | None = None
+        self.queue_name = "portal_notifications"
+        # pyrefly: ignore[implicit-any-type-argument]
+        self._consumer_task: asyncio.Task | None = None
+
+    async def connect(self) -> None:
+        self.connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+        self.channel = await self.connection.channel()
+        await self.channel.declare_queue(self.queue_name, durable=True)
+        self._consumer_task = asyncio.create_task(self._consume())
+
+    async def close(self) -> None:
+        if self._consumer_task:
+            self._consumer_task.cancel()
+        if self.channel:
+            await self.channel.close()
+        if self.connection:
+            await self.connection.close()
+
+    async def publish_notification(self, event: NotificationEvent) -> None:
+        if not self.channel:
+            return
+        message = aio_pika.Message(
+            body=event.model_dump_json().encode("utf-8"),
+            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+        )
+        await self.channel.default_exchange.publish(message, routing_key=self.queue_name)
+
+    async def _consume(self) -> None:
+        if not self.channel:
+            return
+        queue = await self.channel.declare_queue(self.queue_name, durable=True)
+        async with queue.iterator() as queue_iter:
+            async for message in queue_iter:
+                await self._process_message(message)
+
+    async def _process_message(self, message: AbstractIncomingMessage) -> None:
+        async with message.process():
+            data = json.loads(message.body.decode("utf-8"))
+            event = NotificationEvent(**data)
+            async with async_session() as session:
+                if event.user_id is not None:
+                    await notif_crud.create_notification(
+                        session=session,
+                        user_id=event.user_id,
+                        title=event.title,
+                        message=event.message,
+                    )
+                else:
+                    await notif_crud.broadcast_notification(
+                        session=session,
+                        title=event.title,
+                        message=event.message,
+                    )
+                await session.commit()
+
+
+rabbitmq_client = RabbitMQClient()

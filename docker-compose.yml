@@ -78,6 +78,8 @@ services:
         condition: service_started
       s3:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -171,6 +173,27 @@ services:
       - s3_data:/data
     networks:
       - app-network 
+  
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    restart: always
+    environment:
+      - RABBITMQ_DEFAULT_USER=rmuser
+      - RABBITMQ_DEFAULT_PASS=rmpassword
+      - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit disk_free_limit 2147483648
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - app-network
 
 networks:
   app-network:
@@ -182,3 +205,4 @@ volumes:
   prometheusdata:
   lokidata:
   s3_data:
+  rabbitmq_data:

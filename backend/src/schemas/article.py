@@ -25,3 +25,16 @@ class article(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ArticleHistoryResponse(BaseModel):
+    id: int
+    article_id: int
+    editor_id: int | None
+    category: str
+    title: str
+    content: str
+    changed_at: datetime
+
+    class Config:
+        from_attributes = True

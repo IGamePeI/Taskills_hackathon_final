@@ -10,6 +10,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from api import main_router
 from crud import init_db
 from utils.modules.limiter import limiter
+from utils.modules.rabbitmq import rabbitmq_client
 from utils.modules.redis import close_redis, init_redis
 from utils.modules.s3 import s3_client
 
@@ -19,7 +20,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_db()
     await init_redis()
     await s3_client.ensure_bucket()
+    await rabbitmq_client.connect()
     yield
+    await rabbitmq_client.close()
     await close_redis()
 
 

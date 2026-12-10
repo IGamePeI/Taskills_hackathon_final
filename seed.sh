@@ -1,105 +1,154 @@
-# #!/bin/sh
-# set -e
+#!/bin/sh
+set -e
 
-# API_URL="http://backend:8090"
-# COOKIES="/tmp/cookies.txt"
+API_URL="http://backend:8090"
 
-# until curl -sf "$API_URL/v1/instructions/" >/dev/null 2>&1; do
-#   sleep 2
-# done
+until curl -sf "$API_URL/v1/articles/" >/dev/null 2>&1; do
+  sleep 2
+done
 
-# COUNT=$(curl -sf "$API_URL/v1/instructions/" | jq 'length')
-# if [ "$COUNT" -gt 0 ]; then
-#   exit 0
-# fi
+COUNT=$(curl -sf "$API_URL/v1/articles/" | jq 'length')
+if [ "$COUNT" -gt 0 ]; then
+  exit 0
+fi
 
-# login() {
-#   rm -f "$COOKIES"
-#   sleep 0.3
-#   curl -sf -c "$COOKIES" -b "$COOKIES" \
-#     -X POST "$API_URL/v1/auth/login" \
-#     -H "Content-Type: application/json" \
-#     -d "{\"email\": \"$1\", \"password\": \"$2\"}" >/dev/null
-# }
+post() {
+  sleep 0.3
+  curl -sf -X POST "$API_URL$1" \
+    -H "Content-Type: application/json" \
+    -d "$2"
+}
 
-# post() {
-#   sleep 0.4
-#   RES=$(curl -s -w "\n%{http_code}" -c "$COOKIES" -b "$COOKIES" \
-#     -X POST "$API_URL$1" \
-#     -H "Content-Type: application/json" \
-#     -d "$2")
-#   CODE=$(echo "$RES" | tail -n1)
-#   BODY=$(echo "$RES" | sed '$d')
+post_file() {
+  sleep 0.3
+  curl -sf -X POST "$API_URL$1" \
+    -F "title=$2" \
+    -F "category=$3" \
+    -F "description=$4" \
+    -F "file=@$5"
+}
 
-#   if [ "$CODE" = "401" ]; then
-#     curl -sf -c "$COOKIES" -b "$COOKIES" -X POST "$API_URL/v1/auth/refresh" >/dev/null
-#     RES=$(curl -s -w "\n%{http_code}" -c "$COOKIES" -b "$COOKIES" \
-#       -X POST "$API_URL$1" \
-#       -H "Content-Type: application/json" \
-#       -d "$2")
-#     BODY=$(echo "$RES" | sed '$d')
-#   fi
+post "/v1/users/" '{
+  "name": "Алексей",
+  "last_name": "Смирнов",
+  "patronymic": "Викторович",
+  "email": "admin@ecology-corp.ru",
+  "phone_number": "+79990000001",
+  "password": "AdminPassword123!",
+  "position": "Руководитель ИТ-отдела",
+  "role": "admin",
+  "subdivision": "Департамент цифровизации"
+}' >/dev/null
 
-#   echo "$BODY"
-# }
+USER2=$(post "/v1/users/" '{
+  "name": "Елена",
+  "last_name": "Кузнецова",
+  "patronymic": "Сергеевна",
+  "email": "kuznetsova@ecology-corp.ru",
+  "phone_number": "+79990000002",
+  "password": "WorkerPassword123!",
+  "position": "Ведущий эколог",
+  "role": "worker",
+  "subdivision": "Отдел экологического контроля"
+}')
+USER2_ID=$(echo "$USER2" | jq -r '.id')
 
-# curl -s -o /dev/null -X POST "$API_URL/v1/users/" -H "Content-Type: application/json" \
-#   -d '{"username": "alex_mentor", "email": "author@example.com", "password": "StrongPass123!"}'
-# sleep 0.3
-# curl -s -o /dev/null -X POST "$API_URL/v1/users/" -H "Content-Type: application/json" \
-#   -d '{"username": "ivan_student", "email": "student@example.com", "password": "StrongPass123!"}'
+USER3=$(post "/v1/users/" '{
+  "name": "Дмитрий",
+  "last_name": "Попов",
+  "patronymic": "Андреевич",
+  "email": "popov@ecology-corp.ru",
+  "phone_number": "+79990000003",
+  "password": "WorkerPassword123!",
+  "position": "Специалист по кадрам",
+  "role": "worker",
+  "subdivision": "Отдел кадров и HR"
+}')
+USER3_ID=$(echo "$USER3" | jq -r '.id')
 
-# login "author@example.com" "StrongPass123!"
+USER4=$(post "/v1/users/" '{
+  "name": "Мария",
+  "last_name": "Соколова",
+  "patronymic": "Олеговна",
+  "email": "sokolova@ecology-corp.ru",
+  "phone_number": "+79990000004",
+  "password": "WorkerPassword123!",
+  "position": "Логист",
+  "role": "worker",
+  "subdivision": "Управление логистики"
+}')
+USER4_ID=$(echo "$USER4" | jq -r '.id')
 
-# INST1=$(post "/v1/instructions/" '{
-#   "title": "Настройка Docker с нуля",
-#   "description": "Пошаговое руководство по запуску проекта",
-#   "category": "DevOps",
-#   "tags": "docker,compose",
-#   "steps": [
-#     {
-#       "step_number": 1,
-#       "title": "Установка Docker",
-#       "content": "Скачайте и установите Docker.",
-#       "image_url": "https://logo-teka.com/wp-content/uploads/2026/06/docker-icon-logo.png"
-#     },
-#     {
-#       "step_number": 2,
-#       "title": "Настройка .env",
-#       "content": "Заполните переменные окружения."
-#     }
-#   ]
-# }')
-# INST1_ID=$(echo "$INST1" | jq -r '.id')
-# STEP1_ID=$(echo "$INST1" | jq -r '.steps[0].id')
+post "/v1/articles/" '{
+  "category": "Онбординг",
+  "title": "Памятка нового сотрудника АО Экология",
+  "content": "В первый рабочий день получите пропуск в каб. 102 и настройте корпоративную почту."
+}' >/dev/null
 
-# STEP3=$(post "/v1/steps/instruction/$INST1_ID" '{
-#   "step_number": 3,
-#   "title": "Запуск контейнеров",
-#   "content": "Выполните docker compose up -d"
-# }')
-# STEP3_ID=$(echo "$STEP3" | jq -r '.id')
+post "/v1/articles/" '{
+  "category": "Регламенты",
+  "title": "Порядок оформления ежегодного отпуска",
+  "content": "Заявление на отпуск подается в отдел кадров не позднее чем за 14 календарных дней до начала отпуска."
+}' >/dev/null
 
-# INST2=$(post "/v1/instructions/" '{
-#   "title": "Быстрый старт с FastAPI",
-#   "description": "Создание первого REST API",
-#   "category": "Backend",
-#   "tags": "python,fastapi",
-#   "steps": [
-#     {"step_number": 1, "title": "Виртуальное окружение", "content": "Выполните python -m venv venv"},
-#     {"step_number": 2, "title": "Установка пакетов", "content": "Установите fastapi и uvicorn"}
-#   ]
-# }')
-# INST2_ID=$(echo "$INST2" | jq -r '.id')
-# STEP2_1_ID=$(echo "$INST2" | jq -r '.steps[0].id')
+post "/v1/articles/" '{
+  "category": "ИТ-поддержка",
+  "title": "Подключение к корпоративному VPN",
+  "content": "Для удаленной работы используйте клиент WireGuard. Конфигурацию можно запросить в ИТ-отделе."
+}' >/dev/null
 
-# login "student@example.com" "StrongPass123!"
+post "/v1/vacations/" "{
+  \"user_id\": $USER2_ID,
+  \"start_date\": \"2026-12-14\",
+  \"end_date\": \"2026-12-28\",
+  \"status\": \"approved\"
+}" >/dev/null
 
-# post "/v1/instructions/$INST1_ID/fork" '{}' >/dev/null
-# post "/v1/progress/" "{\"instruction_id\": $INST1_ID, \"last_completed_step\": 3, \"is_completed\": true}" >/dev/null
-# post "/v1/progress/" "{\"instruction_id\": $INST2_ID, \"last_completed_step\": 1, \"is_completed\": false}" >/dev/null
-# post "/v1/feedbacks/" "{\"step_id\": $STEP1_ID, \"is_helpful\": true, \"comment\": \"Всё понятно!\"}" >/dev/null
-# post "/v1/feedbacks/" "{\"step_id\": $STEP3_ID, \"is_helpful\": true, \"comment\": \"Запустилось с первого раза.\"}" >/dev/null
-# post "/v1/feedbacks/" "{\"step_id\": $STEP2_1_ID, \"is_helpful\": false, \"comment\": \"Добавьте пример для Windows.\"}" >/dev/null
+post "/v1/vacations/" "{
+  \"user_id\": $USER3_ID,
+  \"start_date\": \"2027-01-11\",
+  \"end_date\": \"2027-01-25\",
+  \"status\": \"planned\"
+}" >/dev/null
 
-# rm -f "$COOKIES"
+post "/v1/vacations/" "{
+  \"user_id\": $USER4_ID,
+  \"start_date\": \"2027-02-01\",
+  \"end_date\": \"2027-02-14\",
+  \"status\": \"approved\"
+}" >/dev/null
+
+cat << 'EOF' > /tmp/doverennost_template.txt
+ДОВЕРЕННОСТЬ
+на сопровождение несовершеннолетнего ребенка по территории РФ
+
+г. Ульяновск                                            «___» __________ 2026 г.
+
+Я, гр. ______________________________________________________________________,
+паспорт серии ______ № ____________, выдан ___________________________________,
+доверяю сопровождать моего несовершеннолетнего ребенка _______________________
+в поездках по территории Российской Федерации.
+EOF
+
+cat << 'EOF' > /tmp/safety_rules.txt
+ИНСТРУКЦИЯ ПО ОХРАНЕ ТРУДА И ТЕХНИКЕ БЕЗОПАСНОСТИ № 14-ОТ
+Утверждено приказом генерального директора АО «Экология».
+
+1. Общие требования охраны труда.
+2. Требования безопасности перед началом работы.
+3. Действия в аварийных ситуациях.
+EOF
+
+post_file "/v1/docs/" \
+  "Бланк доверенности на сопровождение ребенка" \
+  "Шаблоны заявлений" \
+  "Типовой бланк доверенности для поездок по территории РФ" \
+  "/tmp/doverennost_template.txt;type=text/plain" >/dev/null
+
+post_file "/v1/docs/" \
+  "Инструкция по охране труда № 14-ОТ" \
+  "Охрана труда" \
+  "Обязательный внутренний регламент для всех сотрудников" \
+  "/tmp/safety_rules.txt;type=text/plain" >/dev/null
+
+rm -f /tmp/doverennost_template.txt /tmp/safety_rules.txt

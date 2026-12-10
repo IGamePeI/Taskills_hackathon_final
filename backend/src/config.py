@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = Field(default=...)
     S3_BUCKET_NAME: str = Field(default=...)
     S3_PUBLIC_URL: str = Field(default=...)
+    RABBITMQ_URL: str = Field(default=...)
 
     @property
     def db_url(self) -> str:

@@ -26,8 +26,29 @@ async def create_user(
         session=db, phone_number=user.phone_number
     )
     if db_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=400, detail="Phone number already registered")
     return await user_crud.create_user(session=db, user=user)
+
+
+@router.get("/", response_model=list[user_schema.UserShort])
+@limiter.limit("5/second")
+async def list_users(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    name: str | None = None,
+    last_name: str | None = None,
+    subdivision: str | None = None,
+    phone_number: str | None = None,
+    search: str | None = None,
+) -> Sequence[user_model.User]:
+    return await user_crud.get_users(
+        session=db,
+        subdivision=subdivision,
+        name=name,
+        last_name=last_name,
+        phone_number=phone_number,
+        search=search,
+    )
 
 
 @router.get("/{user_id}", response_model=user_schema.User)
@@ -52,25 +73,6 @@ async def read_user(
     ).model_dump(mode="json")
     await redis.setex(cache_key, 600, json.dumps(user_data))
     return db_user
-
-
-@router.get("/", response_model=list[user_schema.UserShort])
-@limiter.limit("5/second")
-async def list_users(
-    request: Request,
-    db: Annotated[AsyncSession, Depends(get_db_session)],
-    name: str | None = None,
-    last_name: str | None = None,
-    subdivision: int | None = None,
-    phone_number: str | None = None,
-) -> Sequence[user_model.User]:
-    return await user_crud.get_users(
-        session=db,
-        subdivision=subdivision,
-        name=name,
-        last_name=last_name,
-        phone_number=phone_number,
-    )
 
 
 @router.patch("/{user_id}", response_model=user_schema.User)

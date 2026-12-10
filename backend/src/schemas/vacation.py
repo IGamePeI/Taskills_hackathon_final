@@ -3,13 +3,14 @@ from datetime import date, datetime
 from pydantic import BaseModel, model_validator
 
 from schemas.user import UserShort
+from utils.enums import VacationStatus
 
 
 class VacationCreate(BaseModel):
     user_id: int
     start_date: date
     end_date: date
-    status: str = "approved"
+    status: VacationStatus = VacationStatus.APPROVED
 
     @model_validator(mode="after")
     # pyrefly: ignore[unannotated-return]
@@ -24,7 +25,7 @@ class VacationCreate(BaseModel):
 class VacationUpdate(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
-    status: str | None = None
+    status: VacationStatus | None = None
 
 
 class VacationResponse(BaseModel):
@@ -32,7 +33,7 @@ class VacationResponse(BaseModel):
     user_id: int
     start_date: date
     end_date: date
-    status: str
+    status: VacationStatus
     user: UserShort
     created_at: datetime
     updated_at: datetime

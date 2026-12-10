@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from crud import document as doc_crud
 from database.db import get_db_session
 from models import document as doc_model
-from models import user as user_model
 from schemas import document as doc_schema
-from utils.auth import get_current_admin
+from schemas.notification import NotificationEvent
 from utils.modules.limiter import limiter
+from utils.modules.rabbitmq import rabbitmq_client
 from utils.modules.redis import get_redis
 from utils.modules.s3 import s3_client
 
@@ -55,7 +55,15 @@ async def upload_document(
         file_name=file.filename or s3_key,
         content_type=content_type,
     )
-    return await doc_crud.create_document(session=db, doc=doc_in)
+    new_doc = await doc_crud.create_document(session=db, doc=doc_in)
+    await rabbitmq_client.publish_notification(
+        NotificationEvent(
+            user_id=None,
+            title="Новый документ",
+            message=f"Добавлен документ «{title}» в раздел {category}.",
+        )
+    )
+    return new_doc
 
 
 @router.get("/", response_model=list[doc_schema.DocumentResponse])
@@ -108,6 +116,24 @@ async def read_document(
     return card_data
 
 
+@router.patch("/{doc_id}", response_model=doc_schema.DocumentResponse)
+@limiter.limit("5/second")
+async def update_document(
+    request: Request,
+    doc_id: int,
+    doc: doc_schema.DocumentUpdate,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+) -> doc_model.Document:
+    updated_doc: doc_model.Document | None = await doc_crud.update_document(
+        session=db, doc_id=doc_id, doc=doc
+    )
+    if updated_doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    await redis.delete(f"doc:{doc_id}")
+    return updated_doc
+
+
 @router.delete("/{doc_id}", status_code=204)
 @limiter.limit("5/second")
 async def delete_document(
@@ -115,7 +141,6 @@ async def delete_document(
     doc_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
     deleted_doc: doc_model.Document | None = await doc_crud.delete_document(
         session=db, doc_id=doc_id
@@ -126,22 +151,3 @@ async def delete_document(
         return None
     else:
         raise HTTPException(status_code=404, detail="Document not found")
-
-
-@router.patch("/{doc_id}", response_model=doc_schema.DocumentResponse)
-@limiter.limit("5/second")
-async def update_document(
-    request: Request,
-    doc_id: int,
-    doc: doc_schema.DocumentUpdate,
-    db: Annotated[AsyncSession, Depends(get_db_session)],
-    redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
-) -> doc_model.Document:
-    updated_doc: doc_model.Document | None = await doc_crud.update_document(
-        session=db, doc_id=doc_id, doc=doc
-    )
-    if updated_doc is None:
-        raise HTTPException(status_code=404, detail="Document not found")
-    await redis.delete(f"doc:{doc_id}")
-    return updated_doc

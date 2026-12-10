@@ -8,6 +8,7 @@ from sqlalchemy.sql.selectable import Select
 from models import user as user_model
 from models import vacation as vac_model
 from schemas import vacation as vac_schema
+from utils.enums import VacationStatus
 
 
 async def get_vacation(
@@ -23,7 +24,7 @@ async def get_vacations(
     session: AsyncSession,
     subdivision: str | None = None,
     user_id: int | None = None,
-    status: str | None = None,
+    status: VacationStatus | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[vac_model.Vacation]:

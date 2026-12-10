@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +14,27 @@ async def get_article(
             article_model.Articles.id == article_id
         )
     )
-    article: article_model.Articles | None = result.scalar_one_or_none()
-    return article
+    return result.scalar_one_or_none()
+
+
+async def get_articles(
+    session: AsyncSession, category: str | None = None, search: str | None = None
+) -> list[article_model.Articles]:
+    query = select(article_model.Articles).order_by(
+        article_model.Articles.created_at.desc()
+    )
+    if category:
+        query = query.filter(article_model.Articles.category == category)
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(
+            or_(
+                article_model.Articles.title.ilike(pattern),
+                article_model.Articles.content.ilike(pattern),
+            )
+        )
+    result = await session.execute(query)
+    return list(result.scalars().all())
 
 
 async def create_article(
@@ -24,6 +43,7 @@ async def create_article(
     db_article = article_model.Articles(**article.model_dump())
     session.add(db_article)
     await session.flush()
+    await session.refresh(db_article)
     return db_article
 
 
@@ -31,11 +51,21 @@ async def update_article(
     session: AsyncSession,
     article_id: int,
     article: article_schema.articleUpdate,
+    editor_id: int | None = None,
 ) -> article_model.Articles | None:
     db_article: article_model.Articles | None = await get_article(
         session=session, article_id=article_id
     )
     if db_article:
+        history_entry = article_model.ArticleHistory(
+            article_id=db_article.id,
+            editor_id=editor_id,
+            category=db_article.category,
+            title=db_article.title,
+            content=db_article.content,
+        )
+        session.add(history_entry)
+
         for key, value in article.model_dump(exclude_unset=True).items():
             setattr(db_article, key, value)
         session.add(db_article)
@@ -54,3 +84,14 @@ async def delete_article(session: AsyncSession, article_id: int) -> bool:
         await session.flush()
         return True
     return False
+
+
+async def get_article_history(
+    session: AsyncSession, article_id: int
+) -> list[article_model.ArticleHistory]:
+    result = await session.execute(
+        select(article_model.ArticleHistory)
+        .filter(article_model.ArticleHistory.article_id == article_id)
+        .order_by(article_model.ArticleHistory.changed_at.desc())
+    )
+    return list(result.scalars().all())
