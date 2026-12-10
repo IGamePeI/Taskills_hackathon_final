@@ -64,7 +64,7 @@ async def refresh_access_token(
     user_id: Annotated[str, Depends(auth.get_refresh_token)],
 ) -> Dict[str, str]:
     new_access_token: str = security.create_access_token(
-        uid=user_id, expiry=timedelta(seconds=40)
+        uid=user_id, expiry=timedelta(minutes=5)
     )
     response.set_cookie(
         config.JWT_ACCESS_COOKIE_NAME,

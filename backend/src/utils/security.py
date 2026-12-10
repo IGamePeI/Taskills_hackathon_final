@@ -21,7 +21,7 @@ def get_password_hash(password: str) -> str:
 
 config: AuthXConfig = AuthXConfig()
 config.JWT_SECRET_KEY = settings.SECRET_KEY
-config.JWT_ACCESS_TOKEN_EXPIRES = timedelta(seconds=40)
+config.JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=5)
 config.JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
 config.JWT_COOKIE_CSRF_PROTECT = False
 config.JWT_ACCESS_COOKIE_NAME = settings.USER_ACCESS_TOKEN_NAME
