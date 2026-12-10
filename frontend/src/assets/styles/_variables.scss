@@ -18,6 +18,13 @@ $small-mobile: 480px;
   --color-border: #e5e9e6;
   --color-orange: #f0a85e;
 
+  --color-orange-soft: #fff1df;
+  --color-orange-deep: #9b5b1d;
+
+  --color-red-soft: #fbe9e7;
+  --color-red: #a53c32;
+
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -30,11 +37,13 @@ $small-mobile: 480px;
   --space-16: 64px;
   --space-20: 80px;
 
+
   --radius-sm: 8px;
   --radius-md: 16px;
   --radius-lg: 24px;
   --radius-xl: 34px;
   --radius-pill: 999px;
+  
 
   --shadow-soft: 0 14px 40px rgb(22 43 29 / 7%);
   --shadow-floating: 0 24px 60px rgb(22 43 29 / 14%);
