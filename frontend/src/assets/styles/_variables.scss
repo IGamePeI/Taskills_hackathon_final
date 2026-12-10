@@ -1,0 +1,42 @@
+// базовые значения дизайн-системы портала
+$tablet: 1024px;
+$mobile: 768px;
+$small-mobile: 480px;
+
+:root {
+  --color-forest: #073b18;
+  --color-forest-deep: #042b11;
+  --color-green: #00c96b;
+  --color-green-hover: #00ad5c;
+  --color-green-soft: #e2f7eb;
+  --color-ink: #17241b;
+  --color-ink-soft: #526057;
+  --color-muted: #929b98;
+  --color-canvas: #f0f2f1;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f7f8f6;
+  --color-border: #e5e9e6;
+  --color-orange: #f0a85e;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 34px;
+  --radius-pill: 999px;
+
+  --shadow-soft: 0 14px 40px rgb(22 43 29 / 7%);
+  --shadow-floating: 0 24px 60px rgb(22 43 29 / 14%);
+  --content-width: 1280px;
+}
