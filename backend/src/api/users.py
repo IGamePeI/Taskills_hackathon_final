@@ -26,7 +26,9 @@ async def create_user(
         session=db, phone_number=user.phone_number
     )
     if db_user:
-        raise HTTPException(status_code=400, detail="Phone number already registered")
+        raise HTTPException(
+            status_code=400, detail="Phone number already registered"
+        )
     return await user_crud.create_user(session=db, user=user)
 
 
@@ -49,6 +51,16 @@ async def list_users(
         phone_number=phone_number,
         search=search,
     )
+
+
+@router.get("/birthdays", response_model=list[user_schema.UserShort])
+@limiter.limit("10/second")
+async def upcoming_birthdays(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    days: int = 14,
+) -> Sequence[user_model.User]:
+    return await user_crud.get_upcoming_birthdays(session=db, days=days)
 
 
 @router.get("/{user_id}", response_model=user_schema.User)

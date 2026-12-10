@@ -25,7 +25,6 @@ async def create_article(
     request: Request,
     article: article_schema.articleCreate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> Sequence[article_model.Articles] | Any:
     new_article = await article_crud.create_article(session=db, article=article)
     await rabbitmq_client.publish_notification(
@@ -122,7 +121,6 @@ async def delete_article(
     article_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
     deleted: bool = await article_crud.delete_article(
         session=db, article_id=article_id

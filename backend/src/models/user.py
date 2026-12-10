@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Enum, String, text
+from sqlalchemy import Date, Enum, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.db import Base
@@ -25,6 +25,7 @@ class User(Base):
     )
     position: Mapped[str] = mapped_column(String(50), nullable=False)
     subdivision: Mapped[str] = mapped_column(String(50), nullable=False)
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         server_default=text("TIMEZONE('utc', now())")

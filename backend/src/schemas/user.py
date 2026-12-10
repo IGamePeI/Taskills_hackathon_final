@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, EmailStr
 
@@ -15,6 +15,7 @@ class UserCreate(BaseModel):
     position: str
     role: UserRole
     subdivision: str
+    birth_date: date | None = None
 
 
 class UserUpdate(BaseModel):
@@ -26,6 +27,7 @@ class UserUpdate(BaseModel):
     role: UserRole | None = None
     position: str | None = None
     subdivision: str | None = None
+    birth_date: date | None = None
 
 
 class UserLogin(BaseModel):
@@ -44,6 +46,7 @@ class User(BaseModel):
     position: str
     role: UserRole
     subdivision: str
+    birth_date: date | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -58,6 +61,7 @@ class UserShort(BaseModel):
     patronymic: str
     position: str
     subdivision: str
+    birth_date: date | None = None
 
     class Config:
         from_attributes = True

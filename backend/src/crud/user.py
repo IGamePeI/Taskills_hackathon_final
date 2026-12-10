@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy import or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,6 +66,39 @@ async def get_users(
     return list(result.scalars().unique().all())
 
 
+async def get_upcoming_birthdays(
+    session: AsyncSession, days: int = 14
+) -> list[user_model.User]:
+    result = await session.execute(
+        select(user_model.User).filter(user_model.User.birth_date.is_not(None))
+    )
+    users = result.scalars().all()
+
+    today = date.today()
+    upcoming: list[tuple[int, user_model.User]] = []
+
+    for u in users:
+        if not u.birth_date:
+            continue
+        try:
+            next_bday = u.birth_date.replace(year=today.year)
+        except ValueError:
+            next_bday = u.birth_date.replace(year=today.year, day=28)
+
+        if next_bday < today:
+            try:
+                next_bday = u.birth_date.replace(year=today.year + 1)
+            except ValueError:
+                next_bday = u.birth_date.replace(year=today.year + 1, day=28)
+
+        delta = (next_bday - today).days
+        if 0 <= delta <= days:
+            upcoming.append((delta, u))
+
+    upcoming.sort(key=lambda item: item[0])
+    return [item[1] for item in upcoming]
+
+
 async def create_user(
     session: AsyncSession, user: user_schema.UserCreate
 ) -> user_model.User:
@@ -78,6 +113,7 @@ async def create_user(
         position=user.position,
         role=user.role,
         subdivision=user.subdivision,
+        birth_date=user.birth_date,
     )
     session.add(db_user)
     await session.flush()
