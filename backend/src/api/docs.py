@@ -107,6 +107,7 @@ async def delete_document(
     else:
         raise HTTPException(status_code=404, detail="Document not found")
 
+
 @router.patch("/{doc_id}", response_model=doc_schema.DocumentResponse)
 @limiter.limit("5/second")
 async def update_document(

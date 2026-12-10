@@ -18,7 +18,9 @@ async def create_article(session: AsyncSession, article: article_schema.articleC
     return db_article
 
 
-async def update_article(session: AsyncSession, article_id: int, article: article_schema.articleUpdate) -> article_model.Articles | None:
+async def update_article(
+    session: AsyncSession, article_id: int, article: article_schema.articleUpdate
+) -> article_model.Articles | None:
     db_article = await get_article(session=session, article_id=article_id)
     if db_article:
         for key, value in article.model_dump(exclude_unset=True).items():

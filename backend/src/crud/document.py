@@ -51,4 +51,3 @@ async def delete_document(session: AsyncSession, doc_id: int) -> doc_model.Docum
         await session.flush()
         return db_doc
     return None
-

@@ -34,4 +34,3 @@ class DocumentResponse(BaseModel):
 
 class DocumentCard(DocumentResponse):
     file_url: str
-
