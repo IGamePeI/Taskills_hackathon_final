@@ -172,6 +172,13 @@ watch(() => route.params.id, loadEmployee, { immediate: true })
               <span class="employee-field__label">Подразделение</span>
               <strong>{{ employee.subdivision || 'Не указано' }}</strong>
             </div>
+
+            <div class="employee-field">
+              <span class="employee-field__label">Роль в системе</span>
+              <strong>
+                {{ employee.role === 'admin' ? 'Администратор' : 'Сотрудник' }}
+              </strong>
+            </div>
           </div>
         </section>
 

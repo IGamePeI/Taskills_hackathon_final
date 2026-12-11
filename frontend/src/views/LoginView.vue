@@ -119,4 +119,4 @@ async function handleLogin() {
   </section>
 </template>
 
-<style lang="scss" src="../assets/styles/login.scss"></style>
+<style scoped lang="scss" src="../assets/styles/login.scss"></style>

@@ -48,12 +48,11 @@ onBeforeUnmount(() => {
       </RouterLink>
 
       <div class="header-utilities">
-        <a class="utility-pill utility-pill--muted" href="mailto:help@company.example">
-          Центр поддержки
-        </a>
-        <a class="utility-pill" href="mailto:help@company.example">Написать нам</a>
-        <RouterLink class="utility-pill utility-pill--green" to="/employees">
-          Найти коллегу
+        <RouterLink class="utility-pill" to="/register">
+          Регистрация
+        </RouterLink>
+        <RouterLink class="utility-pill utility-pill--green" to="/login">
+          Вход
         </RouterLink>
       </div>
 
@@ -134,12 +133,12 @@ onBeforeUnmount(() => {
           </nav>
 
           <div class="mobile-drawer__footer">
-            <RouterLink class="utility-pill utility-pill--green" to="/employees" @click="closeMenu">
-              Найти коллегу
+            <RouterLink class="utility-pill utility-pill--green" to="/login" @click="closeMenu">
+              Вход
             </RouterLink>
-            <a href="mailto:help@company.example" class="mobile-drawer__support">
-              Центр поддержки
-            </a>
+            <RouterLink class="mobile-register" to="/register" @click="closeMenu">
+              Регистрация
+            </RouterLink>
           </div>
         </aside>
       </div>
