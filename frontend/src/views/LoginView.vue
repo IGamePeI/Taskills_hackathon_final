@@ -36,64 +36,28 @@ async function handleLogin() {
 </script>
 
 <template>
-  <main class="auth-page">
-    <aside class="auth-aside">
-      <RouterLink to="/" class="auth-brand">
-        <span class="auth-brand__icon">t</span>
-        <span>taskills</span>
-      </RouterLink>
+  <section class="login-page">
+    <div class="login-container">
+      <div class="login-intro">
+        <span class="login-eyebrow">КОРПОРАТИВНЫЙ ПОРТАЛ</span>
 
-      <div class="auth-aside__content">
-        <span class="auth-eyebrow">
-          ЕДИНОЕ ПРОСТРАНСТВО КОМАНДЫ
-        </span>
-
-        <h1>
-          Всё важное<br />
-          для работы<br />
-          <span>в одном месте</span>
-        </h1>
+        <h1>Вход в систему</h1>
 
         <p>
-          Коллеги, документы, графики и справочная
-          информация — теперь всегда под рукой
+          Войдите в личный кабинет, чтобы получить доступ
+          к контактам коллег, документам и рабочей информации.
         </p>
-
-        <div class="auth-decoration">
-          <div class="auth-decoration__card">
-            <span class="auth-decoration__icon">✳</span>
-
-            <div>
-              <strong>Команда рядом</strong>
-              <span>Найдите нужного коллегу</span>
-            </div>
-
-            <span class="auth-decoration__status"></span>
-          </div>
-
-          <div class="auth-decoration__tags">
-            <span>Сотрудники</span>
-            <span>Документы</span>
-            <span>Календарь</span>
-          </div>
-        </div>
       </div>
-    </aside>
 
-    <section class="auth-main">
-      <div class="auth-form-wrap">
-        <span class="auth-eyebrow auth-eyebrow--green">
-          С ВОЗВРАЩЕНИЕМ
-        </span>
+      <div class="login-panel">
+        <div class="login-panel__header">
+          <h2>Авторизация</h2>
 
-        <h2>Войти в аккаунт</h2>
+          <p>Введите данные своей учётной записи</p>
+        </div>
 
-        <p class="auth-subtitle">
-          Введите данные, чтобы продолжить работу
-        </p>
-
-        <form class="auth-form" @submit.prevent="handleLogin">
-          <label class="auth-field">
+        <form class="login-form" @submit.prevent="handleLogin">
+          <label class="login-field">
             <span>Номер телефона</span>
 
             <input
@@ -106,10 +70,10 @@ async function handleLogin() {
             />
           </label>
 
-          <label class="auth-field">
+          <label class="login-field">
             <span>Пароль</span>
 
-            <div class="auth-password">
+            <div class="login-password">
               <input
                 v-model="password"
                 :type="showPassword ? 'text' : 'password'"
@@ -121,7 +85,7 @@ async function handleLogin() {
 
               <button
                 type="button"
-                class="auth-password__toggle"
+                class="login-password__toggle"
                 :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
                 @click="showPassword = !showPassword"
               >
@@ -130,16 +94,12 @@ async function handleLogin() {
             </div>
           </label>
 
-          <p
-            v-if="errorMessage"
-            class="auth-error"
-            role="alert"
-          >
+          <p v-if="errorMessage" class="login-error" role="alert">
             {{ errorMessage }}
           </p>
 
           <button
-            class="auth-submit"
+            class="login-submit"
             type="submit"
             :disabled="isSubmitting"
           >
@@ -147,16 +107,16 @@ async function handleLogin() {
           </button>
         </form>
 
-        <p class="auth-switch">
-          Впервые здесь?
+        <div class="login-panel__footer">
+          <span>Нет учётной записи?</span>
 
           <RouterLink to="/register">
             Зарегистрироваться
           </RouterLink>
-        </p>
+        </div>
       </div>
-    </section>
-  </main>
+    </div>
+  </section>
 </template>
 
 <style lang="scss" src="../assets/styles/login.scss"></style>

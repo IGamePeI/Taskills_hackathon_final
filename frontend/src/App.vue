@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
-import AppHeader from './components/layout/AppHeader.vue'
-import AppFooter from './components/layout/AppFooter.vue'
+import AppHeader from '@/components/layout/AppHeader.vue'
+import AppFooter from '@/components/layout/AppFooter.vue'
 import { authStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -19,15 +19,13 @@ onMounted(() => {
 
 <template>
   <div class="app-shell">
-    <template v-if="!isAuthPage">
-      <AppHeader />
-      <main>
-        <RouterView />
-      </main>
-      <AppFooter />
-    </template>
+    <AppHeader />
 
-    <RouterView v-else />
+    <main>
+      <RouterView />
+    </main>
+
+    <AppFooter v-if="!isAuthPage" />
   </div>
 </template>
 
