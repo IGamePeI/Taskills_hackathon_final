@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { authStore } from '@/stores/auth'
+
+const router = useRouter()
+const route = useRoute()
 
 const menuOpen = ref(false)
+
+// получаем состояние авторизации из общего хранилища
+const isAuthenticated = authStore.isAuthenticated
+const isLoading = authStore.isLoading
 
 const navigation = [
   { label: 'Главная', to: '/' },
@@ -18,6 +26,22 @@ function closeMenu() {
 
 function handleEscape(event: KeyboardEvent) {
   if (event.key === 'Escape') closeMenu()
+}
+
+// выходим из аккаунта
+async function handleLogout() {
+  closeMenu()
+
+  try {
+    await authStore.logout()
+  } catch (error) {
+    console.error('Не удалось выполнить запрос выхода:', error)
+  } finally {
+    // если пользователь находился в профиле, возвращаем его на главную
+    if (route.path === '/profile') {
+      await router.push('/')
+    }
+  }
 }
 
 watch(menuOpen, (isOpen) => {
@@ -47,13 +71,31 @@ onBeforeUnmount(() => {
         <span class="brand-name">taskills</span>
       </RouterLink>
 
-      <div class="header-utilities">
-        <RouterLink class="utility-pill" to="/register">
-          Регистрация
-        </RouterLink>
-        <RouterLink class="utility-pill utility-pill--green" to="/login">
-          Вход
-        </RouterLink>
+      <!-- кнопки для компьютера -->
+      <div v-if="!isLoading" class="header-utilities">
+        <template v-if="isAuthenticated">
+          <RouterLink class="utility-pill" to="/profile">
+            Личный кабинет
+          </RouterLink>
+
+          <button
+            class="utility-pill utility-pill--green"
+            type="button"
+            @click="handleLogout"
+          >
+            Выйти
+          </button>
+        </template>
+
+        <template v-else>
+          <RouterLink class="utility-pill" to="/register">
+            Регистрация
+          </RouterLink>
+
+          <RouterLink class="utility-pill utility-pill--green" to="/login">
+            Вход
+          </RouterLink>
+        </template>
       </div>
 
       <button
@@ -132,13 +174,43 @@ onBeforeUnmount(() => {
             </RouterLink>
           </nav>
 
-          <div class="mobile-drawer__footer">
-            <RouterLink class="utility-pill utility-pill--green" to="/login" @click="closeMenu">
-              Вход
-            </RouterLink>
-            <RouterLink class="mobile-register" to="/register" @click="closeMenu">
-              Регистрация
-            </RouterLink>
+          <!-- кнопки авторизации для телефона -->
+          <div v-if="!isLoading" class="mobile-drawer__footer">
+            <template v-if="isAuthenticated">
+              <RouterLink
+                class="utility-pill utility-pill--green"
+                to="/profile"
+                @click="closeMenu"
+              >
+                Личный кабинет
+              </RouterLink>
+
+              <button
+                class="utility-pill utility-pill--muted"
+                type="button"
+                @click="handleLogout"
+              >
+                Выйти
+              </button>
+            </template>
+
+            <template v-else>
+              <RouterLink
+                class="utility-pill utility-pill--green"
+                to="/login"
+                @click="closeMenu"
+              >
+                Вход
+              </RouterLink>
+
+              <RouterLink
+                class="mobile-register"
+                to="/register"
+                @click="closeMenu"
+              >
+                Регистрация
+              </RouterLink>
+            </template>
           </div>
         </aside>
       </div>

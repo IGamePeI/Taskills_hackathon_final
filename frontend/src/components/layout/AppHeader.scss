@@ -69,12 +69,15 @@
   align-items: center;
   justify-content: center;
   padding: 0 20px;
+  border: 0;
   border-radius: var(--radius-md);
   background: #fff;
   color: #3c4941;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
   transition:
     background 160ms ease,
     transform 160ms ease;
