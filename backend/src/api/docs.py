@@ -19,6 +19,7 @@ from database.db import get_db_session
 from models import document as doc_model
 from schemas import document as doc_schema
 from schemas.notification import NotificationEvent
+from utils.metrics import BUSINESS_ACTIONS, CACHE_OPS, DOC_UPLOAD_SIZE
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
 from utils.modules.redis import get_redis
@@ -46,6 +47,8 @@ async def upload_document(
     content_type: str = file.content_type or "application/octet-stream"
 
     await s3_client.upload_file(file.file, s3_key, content_type)
+    DOC_UPLOAD_SIZE.labels(category=category).observe(file.size or 0)
+    BUSINESS_ACTIONS.labels(action="document_uploaded").inc()
 
     doc_in = doc_schema.DocumentCreate(
         title=title,
@@ -90,7 +93,9 @@ async def read_document(
     cache_key = f"doc:{doc_id}"
     cached_doc = await redis.get(cache_key)
     if cached_doc:
+        CACHE_OPS.labels(entity="doc", result="hit").inc()
         return doc_schema.DocumentCard(**json.loads(cached_doc))
+    CACHE_OPS.labels(entity="doc", result="miss").inc()
 
     db_doc: doc_model.Document | None = await doc_crud.get_document(
         session=db, doc_id=doc_id

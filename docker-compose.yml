@@ -64,6 +64,17 @@ services:
     networks:
       - app-network
 
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:latest
+    container_name: nginx-exporter
+    restart: unless-stopped
+    command:
+      - --nginx.scrape-uri=http://frontend:80/stub_status
+    depends_on:
+      - frontend
+    networks:
+      - app-network
+
   backend:
     build: ./backend
     container_name: backend
@@ -102,7 +113,6 @@ services:
     networks:
       - app-network
 
-
   postgres:
     image: postgres:16-alpine
     container_name: postgres
@@ -121,7 +131,19 @@ services:
       timeout: 5s
       retries: 5
     networks:
-    - app-network
+      - app-network
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://postgres:test@postgres:5432/hackaton?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-network
 
   pgbouncer:
     image: edoburu/pgbouncer:latest
@@ -150,7 +172,7 @@ services:
         condition: service_healthy
     networks:
       - app-network
-  
+
   redis:
     image: redis:7.2-alpine
     container_name: redis
@@ -160,7 +182,18 @@ services:
     command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
     networks:
       - app-network
-  
+
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    depends_on:
+      - redis
+    networks:
+      - app-network
+
   s3:
     image: rustfs/rustfs:latest
     ports:
@@ -172,8 +205,8 @@ services:
     volumes:
       - s3_data:/data
     networks:
-      - app-network 
-  
+      - app-network
+
   rabbitmq:
     image: rabbitmq:4.4.1-management
     container_name: rabbitmq
@@ -185,6 +218,7 @@ services:
       - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit disk_free_limit 2147483648
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     ports:
       - "15672:15672"
     healthcheck:
@@ -193,6 +227,18 @@ services:
       timeout: 10s
       retries: 10
       start_period: 45s
+    networks:
+      - app-network
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
     networks:
       - app-network
 

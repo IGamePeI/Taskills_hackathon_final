@@ -1,4 +1,6 @@
-from sqlalchemy import select, update
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import delete, insert, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import notification as notif_model
@@ -22,21 +24,32 @@ async def get_user_notifications(
 async def create_notification(
     session: AsyncSession, user_id: int, title: str, message: str
 ) -> notif_model.Notification:
-    db_notif = notif_model.Notification(user_id=user_id, title=title, message=message)
+    db_notif = notif_model.Notification(
+        user_id=user_id, title=title, message=message
+    )
     session.add(db_notif)
     await session.flush()
     return db_notif
 
 
-async def broadcast_notification(session: AsyncSession, title: str, message: str) -> None:
-    result = await session.execute(select(user_model.User.id))
-    user_ids = result.scalars().all()
-    notifications = [notif_model.Notification(user_id=uid, title=title, message=message) for uid in user_ids]
-    session.add_all(notifications)
+async def broadcast_notification(
+    session: AsyncSession, title: str, message: str
+) -> None:
+    users_select = select(
+        user_model.User.id,
+        select(literal(title)).scalar_subquery(),
+        select(literal(message)).scalar_subquery(),
+    )
+    stmt = insert(notif_model.Notification).from_select(
+        ["user_id", "title", "message"], users_select
+    )
+    await session.execute(stmt)
     await session.flush()
 
 
-async def mark_as_read(session: AsyncSession, notification_id: int, user_id: int) -> bool:
+async def mark_as_read(
+    session: AsyncSession, notification_id: int, user_id: int
+) -> bool:
     result = await session.execute(
         update(notif_model.Notification)
         .where(
@@ -50,11 +63,26 @@ async def mark_as_read(session: AsyncSession, notification_id: int, user_id: int
     return result.scalar_one_or_none() is not None
 
 
-
 async def mark_all_as_read(session: AsyncSession, user_id: int) -> None:
     await session.execute(
         update(notif_model.Notification)
-        .where(notif_model.Notification.user_id == user_id, notif_model.Notification.is_read.is_(False))
+        .where(
+            notif_model.Notification.user_id == user_id,
+            notif_model.Notification.is_read.is_(False),
+        )
         .values(is_read=True)
+    )
+    await session.flush()
+
+
+async def cleanup_old_notifications(
+    session: AsyncSession, days: int = 30
+) -> None:
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    await session.execute(
+        delete(notif_model.Notification).where(
+            notif_model.Notification.is_read.is_(True),
+            notif_model.Notification.created_at < cutoff,
+        )
     )
     await session.flush()

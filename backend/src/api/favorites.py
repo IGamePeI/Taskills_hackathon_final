@@ -11,6 +11,7 @@ from models import user as user_model
 from schemas import favorite as fav_schema
 from utils.auth import get_current_user
 from utils.enums import FavoriteTargetType
+from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
 
 router = APIRouter(prefix="/v1/favorites", tags=["Favorites"])
@@ -37,6 +38,7 @@ async def toggle_favorite(
     is_favorite = await fav_crud.toggle_favorite(
         session=db, user_id=current_user.id, data=data
     )
+    BUSINESS_ACTIONS.labels(action="favorite_toggled").inc()
     return {
         "status": "added" if is_favorite else "removed",
         "is_favorite": is_favorite,

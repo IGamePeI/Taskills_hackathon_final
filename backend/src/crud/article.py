@@ -1,9 +1,11 @@
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import article as article_model
+from models import favorite as fav_model
 from schemas import article as article_schema
+from utils.enums import FavoriteTargetType
 
 
 async def get_article(
@@ -80,6 +82,12 @@ async def delete_article(session: AsyncSession, article_id: int) -> bool:
         session=session, article_id=article_id
     )
     if db_article:
+        await session.execute(
+            delete(fav_model.Favorite).where(
+                fav_model.Favorite.target_type == FavoriteTargetType.ARTICLE,
+                fav_model.Favorite.target_id == article_id,
+            )
+        )
         await session.delete(db_article)
         await session.flush()
         return True

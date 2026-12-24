@@ -3,6 +3,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.selectable import Select
 
 from models import user as user_model
@@ -15,7 +16,9 @@ async def get_vacation(
     session: AsyncSession, vacation_id: int
 ) -> vac_model.Vacation | None:
     result: Result[tuple[vac_model.Vacation]] = await session.execute(
-        select(vac_model.Vacation).filter(vac_model.Vacation.id == vacation_id)
+        select(vac_model.Vacation)
+        .options(selectinload(vac_model.Vacation.user))
+        .filter(vac_model.Vacation.id == vacation_id)
     )
     return result.scalar_one_or_none()
 
@@ -31,6 +34,7 @@ async def get_vacations(
     query: Select[tuple[vac_model.Vacation]] = (
         select(vac_model.Vacation)
         .join(vac_model.Vacation.user)
+        .options(selectinload(vac_model.Vacation.user))
         .order_by(vac_model.Vacation.start_date.asc())
     )
 

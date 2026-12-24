@@ -9,6 +9,7 @@ from crud import user as user_crud
 from database.db import get_db_session
 from models import user as user_model
 from schemas import user as user_schema
+from utils.metrics import CACHE_OPS
 from utils.modules.limiter import limiter
 from utils.modules.redis import get_redis
 
@@ -74,7 +75,9 @@ async def read_user(
     cache_key: str = f"user:{user_id}"
     cached_user = await redis.get(cache_key)
     if cached_user:
+        CACHE_OPS.labels(entity="user", result="hit").inc()
         return json.loads(cached_user)
+    CACHE_OPS.labels(entity="user", result="miss").inc()
     db_user: user_model.User | None = await user_crud.get_user(
         session=db, user_id=user_id
     )

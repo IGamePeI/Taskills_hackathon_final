@@ -44,44 +44,57 @@ async def get_user_favorites(
         .order_by(fav_model.Favorite.created_at.desc())
     )
     favorites = result.scalars().all()
+    if not favorites:
+        return []
+
+    article_ids = [
+        f.target_id
+        for f in favorites
+        if f.target_type == FavoriteTargetType.ARTICLE
+    ]
+    doc_ids = [
+        f.target_id
+        for f in favorites
+        if f.target_type == FavoriteTargetType.DOCUMENT
+    ]
+
+    # pyrefly: ignore[implicit-any-empty-container]
+    articles_map = {}
+    if article_ids:
+        art_res = await session.execute(
+            select(article_model.Articles).filter(
+                article_model.Articles.id.in_(article_ids)
+            )
+        )
+        articles_map = {a.id: a for a in art_res.scalars().all()}
+
+    # pyrefly: ignore[implicit-any-empty-container]
+    docs_map = {}
+    if doc_ids:
+        doc_res = await session.execute(
+            select(doc_model.Document).filter(
+                doc_model.Document.id.in_(doc_ids)
+            )
+        )
+        docs_map = {d.id: d for d in doc_res.scalars().all()}
 
     items: list[fav_schema.FavoriteItemResponse] = []
     for fav in favorites:
-        if fav.target_type == FavoriteTargetType.ARTICLE:
-            art_res = await session.execute(
-                select(article_model.Articles).filter(
-                    article_model.Articles.id == fav.target_id
+        target = (
+            articles_map.get(fav.target_id)
+            if fav.target_type == FavoriteTargetType.ARTICLE
+            else docs_map.get(fav.target_id)
+        )
+        if target:
+            items.append(
+                fav_schema.FavoriteItemResponse(
+                    id=fav.id,
+                    target_type=fav.target_type,
+                    target_id=fav.target_id,
+                    title=target.title,
+                    category=target.category,
+                    created_at=fav.created_at,
                 )
             )
-            art = art_res.scalar_one_or_none()
-            if art:
-                items.append(
-                    fav_schema.FavoriteItemResponse(
-                        id=fav.id,
-                        target_type=fav.target_type,
-                        target_id=fav.target_id,
-                        title=art.title,
-                        category=art.category,
-                        created_at=fav.created_at,
-                    )
-                )
-        elif fav.target_type == FavoriteTargetType.DOCUMENT:
-            doc_res = await session.execute(
-                select(doc_model.Document).filter(
-                    doc_model.Document.id == fav.target_id
-                )
-            )
-            doc = doc_res.scalar_one_or_none()
-            if doc:
-                items.append(
-                    fav_schema.FavoriteItemResponse(
-                        id=fav.id,
-                        target_type=fav.target_type,
-                        target_id=fav.target_id,
-                        title=doc.title,
-                        category=doc.category,
-                        created_at=fav.created_at,
-                    )
-                )
 
     return items

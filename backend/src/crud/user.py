@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import extract, or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Select
@@ -69,12 +69,18 @@ async def get_users(
 async def get_upcoming_birthdays(
     session: AsyncSession, days: int = 14
 ) -> list[user_model.User]:
+    today = date.today()
+    end_date = today + timedelta(days=days)
+    months = {today.month, end_date.month}
+
     result = await session.execute(
-        select(user_model.User).filter(user_model.User.birth_date.is_not(None))
+        select(user_model.User).filter(
+            user_model.User.birth_date.is_not(None),
+            extract("month", user_model.User.birth_date).in_(months),
+        )
     )
     users = result.scalars().all()
 
-    today = date.today()
     upcoming: list[tuple[int, user_model.User]] = []
 
     for u in users:
@@ -128,8 +134,12 @@ async def update_user(
         session=session, user_id=user_id
     )
     if db_user:
-        for key, value in user.model_dump(exclude_unset=True).items():
-            if key != "password":
+        update_data = user.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            if key == "password":
+                if value:
+                    db_user.password = get_password_hash(value)
+            else:
                 setattr(db_user, key, value)
         session.add(db_user)
         await session.flush()

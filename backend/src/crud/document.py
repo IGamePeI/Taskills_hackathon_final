@@ -1,10 +1,12 @@
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import Select
 
 from models import document as doc_model
+from models import favorite as fav_model
 from schemas import document as doc_schema
+from utils.enums import FavoriteTargetType
 
 
 async def get_document(
@@ -27,7 +29,13 @@ async def get_documents(
     if category:
         query = query.filter(doc_model.Document.category == category)
     if search:
-        query = query.filter(doc_model.Document.title.ilike(f"%{search}%"))
+        pattern = f"%{search}%"
+        query = query.filter(
+            or_(
+                doc_model.Document.title.ilike(pattern),
+                doc_model.Document.description.ilike(pattern),
+            )
+        )
     result: Result[tuple[doc_model.Document]] = await session.execute(query)
     return list(result.scalars().all())
 
@@ -65,6 +73,12 @@ async def delete_document(
         session=session, doc_id=doc_id
     )
     if db_doc:
+        await session.execute(
+            delete(fav_model.Favorite).where(
+                fav_model.Favorite.target_type == FavoriteTargetType.DOCUMENT,
+                fav_model.Favorite.target_id == doc_id,
+            )
+        )
         await session.delete(db_doc)
         await session.flush()
         return db_doc

@@ -13,6 +13,7 @@ from schemas import vacation as vac_schema
 from schemas.notification import NotificationEvent
 from utils.auth import get_current_user
 from utils.enums import VacationStatus
+from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
 
@@ -33,6 +34,7 @@ async def create_vacation(
         raise HTTPException(status_code=404, detail="Worker not found")
 
     new_vac = await vac_crud.create_vacation(session=db, vacation=vacation)
+    BUSINESS_ACTIONS.labels(action="vacation_created").inc()
     await rabbitmq_client.publish_notification(
         NotificationEvent(
             user_id=vacation.user_id,

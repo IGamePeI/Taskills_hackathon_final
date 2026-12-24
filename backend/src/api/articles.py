@@ -12,6 +12,7 @@ from models import user as user_model
 from schemas import article as article_schema
 from schemas.notification import NotificationEvent
 from utils.auth import get_current_admin
+from utils.metrics import BUSINESS_ACTIONS, CACHE_OPS
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
 from utils.modules.redis import get_redis
@@ -27,6 +28,7 @@ async def create_article(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Sequence[article_model.Articles] | Any:
     new_article = await article_crud.create_article(session=db, article=article)
+    BUSINESS_ACTIONS.labels(action="article_created").inc()
     await rabbitmq_client.publish_notification(
         NotificationEvent(
             user_id=None,
@@ -61,7 +63,9 @@ async def read_article(
     cache_key: str = f"article:{article_id}"
     cached_article = await redis.get(cache_key)
     if cached_article:
+        CACHE_OPS.labels(entity="article", result="hit").inc()
         return json.loads(cached_article)
+    CACHE_OPS.labels(entity="article", result="miss").inc()
     db_article: article_model.Articles | None = await article_crud.get_article(
         session=db, article_id=article_id
     )
