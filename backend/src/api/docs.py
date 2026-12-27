@@ -58,7 +58,7 @@ async def upload_document(
         file_name=file.filename or s3_key,
         content_type=content_type,
     )
-    new_doc = await doc_crud.create_document(session=db, doc=doc_in)
+    new_doc: doc_model.Document = await doc_crud.create_document(session=db, doc=doc_in)
     await rabbitmq_client.publish_notification(
         NotificationEvent(
             user_id=None,
@@ -90,7 +90,7 @@ async def read_document(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> doc_schema.DocumentCard:
-    cache_key = f"doc:{doc_id}"
+    cache_key: str = f"doc:{doc_id}"
     cached_doc = await redis.get(cache_key)
     if cached_doc:
         CACHE_OPS.labels(entity="doc", result="hit").inc()
@@ -103,7 +103,7 @@ async def read_document(
     if db_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    file_url = await s3_client.get_presigned_url(db_doc.s3_key, expires_in=3600)
+    file_url: str = await s3_client.get_presigned_url(db_doc.s3_key, expires_in=3600)
     card_data = doc_schema.DocumentCard(
         id=db_doc.id,
         title=db_doc.title,

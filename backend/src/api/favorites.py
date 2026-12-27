@@ -35,7 +35,7 @@ async def toggle_favorite(
     if not target:
         raise HTTPException(status_code=404, detail="Объект не найден")
 
-    is_favorite = await fav_crud.toggle_favorite(
+    is_favorite: bool = await fav_crud.toggle_favorite(
         session=db, user_id=current_user.id, data=data
     )
     BUSINESS_ACTIONS.labels(action="favorite_toggled").inc()

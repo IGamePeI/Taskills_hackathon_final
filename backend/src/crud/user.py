@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from typing import Any, Sequence
 
 from sqlalchemy import extract, or_, select
 from sqlalchemy.engine.result import Result
@@ -51,7 +52,7 @@ async def get_users(
     if phone_number:
         query = query.filter(user_model.User.phone_number == phone_number)
     if search:
-        pattern = f"%{search}%"
+        pattern: str = f"%{search}%"
         query = query.filter(
             or_(
                 user_model.User.name.ilike(pattern),
@@ -62,24 +63,24 @@ async def get_users(
             )
         )
 
-    result = await session.execute(query)
+    result: Result[tuple[user_model.User]] = await session.execute(query)
     return list(result.scalars().unique().all())
 
 
 async def get_upcoming_birthdays(
     session: AsyncSession, days: int = 14
 ) -> list[user_model.User]:
-    today = date.today()
-    end_date = today + timedelta(days=days)
-    months = {today.month, end_date.month}
+    today: date = date.today()
+    end_date: date = today + timedelta(days=days)
+    months: set[int] = {today.month, end_date.month}
 
-    result = await session.execute(
+    result: Result[tuple[user_model.User]] = await session.execute(
         select(user_model.User).filter(
             user_model.User.birth_date.is_not(None),
             extract("month", user_model.User.birth_date).in_(months),
         )
     )
-    users = result.scalars().all()
+    users: Sequence[user_model.User] = result.scalars().all()
 
     upcoming: list[tuple[int, user_model.User]] = []
 
@@ -87,7 +88,7 @@ async def get_upcoming_birthdays(
         if not u.birth_date:
             continue
         try:
-            next_bday = u.birth_date.replace(year=today.year)
+            next_bday: date = u.birth_date.replace(year=today.year)
         except ValueError:
             next_bday = u.birth_date.replace(year=today.year, day=28)
 
@@ -134,7 +135,7 @@ async def update_user(
         session=session, user_id=user_id
     )
     if db_user:
-        update_data = user.model_dump(exclude_unset=True)
+        update_data: dict[str, Any] = user.model_dump(exclude_unset=True)
         for key, value in update_data.items():
             if key == "password":
                 if value:

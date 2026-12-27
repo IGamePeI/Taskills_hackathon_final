@@ -29,7 +29,7 @@ async def get_documents(
     if category:
         query = query.filter(doc_model.Document.category == category)
     if search:
-        pattern = f"%{search}%"
+        pattern: str = f"%{search}%"
         query = query.filter(
             or_(
                 doc_model.Document.title.ilike(pattern),

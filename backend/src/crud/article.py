@@ -1,6 +1,7 @@
 from sqlalchemy import delete, or_, select
 from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.selectable import Select
 
 from models import article as article_model
 from models import favorite as fav_model
@@ -20,22 +21,24 @@ async def get_article(
 
 
 async def get_articles(
-    session: AsyncSession, category: str | None = None, search: str | None = None
+    session: AsyncSession,
+    category: str | None = None,
+    search: str | None = None,
 ) -> list[article_model.Articles]:
     query = select(article_model.Articles).order_by(
         article_model.Articles.created_at.desc()
     )
     if category:
-        query = query.filter(article_model.Articles.category == category)
+        query: Select[tuple[article_model.Articles]] = query.filter(article_model.Articles.category == category)
     if search:
-        pattern = f"%{search}%"
+        pattern: str = f"%{search}%"
         query = query.filter(
             or_(
                 article_model.Articles.title.ilike(pattern),
                 article_model.Articles.content.ilike(pattern),
             )
         )
-    result = await session.execute(query)
+    result: Result[tuple[article_model.Articles]] = await session.execute(query)
     return list(result.scalars().all())
 
 
@@ -97,7 +100,7 @@ async def delete_article(session: AsyncSession, article_id: int) -> bool:
 async def get_article_history(
     session: AsyncSession, article_id: int
 ) -> list[article_model.ArticleHistory]:
-    result = await session.execute(
+    result: Result[tuple[article_model.ArticleHistory]] = await session.execute(
         select(article_model.ArticleHistory)
         .filter(article_model.ArticleHistory.article_id == article_id)
         .order_by(article_model.ArticleHistory.changed_at.desc())

@@ -27,13 +27,13 @@ async def create_article(
     article: article_schema.articleCreate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Sequence[article_model.Articles] | Any:
-    new_article = await article_crud.create_article(session=db, article=article)
+    new_article: article_model.Articles = await article_crud.create_article(session=db, article=article)
     BUSINESS_ACTIONS.labels(action="article_created").inc()
     await rabbitmq_client.publish_notification(
         NotificationEvent(
             user_id=None,
             title="Новая статья в Wiki",
-            message=f"Опубликована статья «{article.title}» в разделе {article.category}.",
+            message=f"Опубликована статья '{article.title}' в разделе {article.category}.",
         )
     )
     return new_article

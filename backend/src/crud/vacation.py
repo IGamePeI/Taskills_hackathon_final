@@ -49,7 +49,7 @@ async def get_vacations(
     if date_to:
         query = query.filter(vac_model.Vacation.start_date <= date_to)
 
-    result = await session.execute(query)
+    result: Result[tuple[vac_model.Vacation]] = await session.execute(query)
     return list(result.scalars().unique().all())
 
 

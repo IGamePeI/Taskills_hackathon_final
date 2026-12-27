@@ -3,7 +3,8 @@ import json
 import logging
 
 import aio_pika
-from aio_pika.abc import AbstractIncomingMessage
+from aio_pika.abc import AbstractIncomingMessage, AbstractQueue
+from redis.asyncio.client import Redis
 
 from config import settings
 from crud import notification as notif_crud
@@ -12,7 +13,7 @@ from schemas.notification import NotificationEvent
 from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.redis import get_redis
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 class RabbitMQClient:
@@ -56,7 +57,7 @@ class RabbitMQClient:
     async def _consume(self) -> None:
         if not self.channel:
             return
-        queue = await self.channel.declare_queue(self.queue_name, durable=True)
+        queue: AbstractQueue = await self.channel.declare_queue(self.queue_name, durable=True)
         async with queue.iterator() as queue_iter:
             async for message in queue_iter:
                 await self._process_message(message)
@@ -82,8 +83,8 @@ class RabbitMQClient:
                         )
                     await session.commit()
 
-                redis = await get_redis()
-                channel = (
+                redis: Redis = await get_redis()
+                channel: str = (
                     f"notifications:{event.user_id}"
                     if event.user_id is not None
                     else "notifications:broadcast"

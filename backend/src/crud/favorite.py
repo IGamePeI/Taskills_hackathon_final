@@ -1,4 +1,7 @@
+from typing import Any, Sequence
+
 from sqlalchemy import select
+from sqlalchemy.engine.result import Result
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import article as article_model
@@ -11,14 +14,14 @@ from utils.enums import FavoriteTargetType
 async def toggle_favorite(
     session: AsyncSession, user_id: int, data: fav_schema.FavoriteToggle
 ) -> bool:
-    result = await session.execute(
+    result: Result[tuple[fav_model.Favorite]] = await session.execute(
         select(fav_model.Favorite).filter(
             fav_model.Favorite.user_id == user_id,
             fav_model.Favorite.target_type == data.target_type,
             fav_model.Favorite.target_id == data.target_id,
         )
     )
-    existing = result.scalar_one_or_none()
+    existing: fav_model.Favorite | None = result.scalar_one_or_none()
 
     if existing:
         await session.delete(existing)
@@ -38,30 +41,30 @@ async def toggle_favorite(
 async def get_user_favorites(
     session: AsyncSession, user_id: int
 ) -> list[fav_schema.FavoriteItemResponse]:
-    result = await session.execute(
+    result: Result[tuple[fav_model.Favorite]] = await session.execute(
         select(fav_model.Favorite)
         .filter(fav_model.Favorite.user_id == user_id)
         .order_by(fav_model.Favorite.created_at.desc())
     )
-    favorites = result.scalars().all()
+    favorites: Sequence[fav_model.Favorite] = result.scalars().all()
     if not favorites:
         return []
 
-    article_ids = [
+    article_ids: list[int] = [
         f.target_id
         for f in favorites
         if f.target_type == FavoriteTargetType.ARTICLE
     ]
-    doc_ids = [
+    doc_ids: list[int] = [
         f.target_id
         for f in favorites
         if f.target_type == FavoriteTargetType.DOCUMENT
     ]
 
     # pyrefly: ignore[implicit-any-empty-container]
-    articles_map = {}
+    articles_map: dict[Any, Any] = {}
     if article_ids:
-        art_res = await session.execute(
+        art_res: Result[tuple[article_model.Articles]] = await session.execute(
             select(article_model.Articles).filter(
                 article_model.Articles.id.in_(article_ids)
             )
@@ -69,9 +72,9 @@ async def get_user_favorites(
         articles_map = {a.id: a for a in art_res.scalars().all()}
 
     # pyrefly: ignore[implicit-any-empty-container]
-    docs_map = {}
+    docs_map: dict[Any, Any] = {}
     if doc_ids:
-        doc_res = await session.execute(
+        doc_res: Result[tuple[doc_model.Document]] = await session.execute(
             select(doc_model.Document).filter(
                 doc_model.Document.id.in_(doc_ids)
             )
@@ -80,7 +83,7 @@ async def get_user_favorites(
 
     items: list[fav_schema.FavoriteItemResponse] = []
     for fav in favorites:
-        target = (
+        target: Any | None = (
             articles_map.get(fav.target_id)
             if fav.target_type == FavoriteTargetType.ARTICLE
             else docs_map.get(fav.target_id)

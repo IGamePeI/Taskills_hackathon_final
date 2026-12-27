@@ -15,6 +15,7 @@ from utils.security import config, security, verify_password
 
 router = APIRouter(prefix="/v1/auth", tags=["Auth"])
 
+
 @router.post("/login")
 @limiter.limit("5/second")
 async def login(

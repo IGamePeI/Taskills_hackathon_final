@@ -6,10 +6,10 @@ from config import settings
 
 
 def get_real_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
+    forwarded: str | None = request.headers.get("X-Forwarded-For")
     if forwarded:
         return forwarded.split(",")[0].strip()
-    real_ip = request.headers.get("X-Real-IP")
+    real_ip: str | None = request.headers.get("X-Real-IP")
     if real_ip:
         return real_ip.strip()
     return get_remote_address(request)

@@ -117,7 +117,7 @@ async def delete_user(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
 ) -> None:
-    deleted = await user_crud.delete_user(session=db, user_id=user_id)
+    deleted: bool = await user_crud.delete_user(session=db, user_id=user_id)
     if deleted:
         await redis.delete(f"user:{user_id}")
         return None

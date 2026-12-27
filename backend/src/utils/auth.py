@@ -25,14 +25,14 @@ def get_refresh_token(request: Request) -> str:
     except ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Токен истек")  # noqa: B904
     except JWTError:
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=401, detail="Токен не валидный"
-        )  # noqa: B904
+        )
     except Exception as e:
         print(f"[JWT Refresh Error] {e}")
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=401, detail="Ошибка проверки токена"
-        )  # noqa: B904
+        )
 
     user_id = payload.get("sub")
     if not user_id:
@@ -51,14 +51,14 @@ async def get_current_user(
     except ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Токен истек")  # noqa: B904
     except JWTError:
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=401, detail="Токен не валидный"
-        )  # noqa: B904
+        )
     except Exception as e:
         print(f"[JWT Access Error] {e}")
-        raise HTTPException(
+        raise HTTPException(  # noqa: B904
             status_code=401, detail="Ошибка проверки токена"
-        )  # noqa: B904
+        )
 
     user_id = payload.get("sub")
     if not user_id:

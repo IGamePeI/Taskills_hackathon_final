@@ -1,3 +1,5 @@
+from typing import Any
+
 from redis.asyncio import Redis
 
 from config import settings
@@ -7,7 +9,7 @@ redis_client: Redis | None = None
 
 async def init_redis() -> None:
     global redis_client
-    redis_url = getattr(settings, "REDIS_URL", "redis://redis:6379/0")
+    redis_url: str | Any = getattr(settings, "REDIS_URL", "redis://redis:6379/0")
     redis_client = Redis.from_url(
         url=redis_url,
         encoding="utf-8",

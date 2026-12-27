@@ -33,7 +33,7 @@ async def create_vacation(
     if not target_user:
         raise HTTPException(status_code=404, detail="Worker not found")
 
-    new_vac = await vac_crud.create_vacation(session=db, vacation=vacation)
+    new_vac: vac_model.Vacation = await vac_crud.create_vacation(session=db, vacation=vacation)
     BUSINESS_ACTIONS.labels(action="vacation_created").inc()
     await rabbitmq_client.publish_notification(
         NotificationEvent(
@@ -94,7 +94,7 @@ async def update_vacation(
         NotificationEvent(
             user_id=updated_vac.user_id,
             title="Изменение статуса отпуска",
-            message=f"Ваш отпуск ({updated_vac.start_date} — {updated_vac.end_date}) обновлён. Статус: {updated_vac.status.value}.",
+            message=f"Ваш отпуск ({updated_vac.start_date} - {updated_vac.end_date}) обновлён. Статус: {updated_vac.status.value}.",
         )
     )
     return updated_vac
@@ -107,7 +107,7 @@ async def delete_vacation(
     vacation_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> None:
-    deleted = await vac_crud.delete_vacation(
+    deleted: bool = await vac_crud.delete_vacation(
         session=db, vacation_id=vacation_id
     )
     if not deleted:

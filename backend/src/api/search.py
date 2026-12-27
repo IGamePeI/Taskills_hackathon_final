@@ -7,6 +7,9 @@ from crud import article as article_crud
 from crud import document as doc_crud
 from crud import user as user_crud
 from database.db import get_db_session
+from models.article import Articles
+from models.document import Document
+from models.user import User
 from schemas.search import GlobalSearchResponse
 from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
@@ -22,13 +25,16 @@ async def global_search(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> GlobalSearchResponse:
     BUSINESS_ACTIONS.labels(action="search").inc()
-    users = await user_crud.get_users(session=db, search=q)
-    articles = await article_crud.get_articles(session=db, search=q)
-    documents = await doc_crud.get_documents(session=db, search=q)
+    users: list[User] = await user_crud.get_users(session=db, search=q)
+    articles: list[Articles] = await article_crud.get_articles(session=db, search=q)
+    documents: list[Document] = await doc_crud.get_documents(session=db, search=q)
 
     return GlobalSearchResponse(
         query=q,
+        # pyrefly: ignore[bad-argument-type]
         users=users,
+        # pyrefly: ignore[bad-argument-type]
         articles=articles,
+        # pyrefly: ignore[bad-argument-type]
         documents=documents,
     )

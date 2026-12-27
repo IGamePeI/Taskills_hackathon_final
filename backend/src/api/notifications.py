@@ -3,6 +3,7 @@ from typing import Annotated, AsyncGenerator, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from redis.asyncio.client import PubSub, Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crud import notification as notif_crud
@@ -36,8 +37,8 @@ async def stream_notifications(
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> StreamingResponse:
     async def event_generator() -> AsyncGenerator[str, None]:
-        redis = await get_redis()
-        pubsub = redis.pubsub()
+        redis: Redis = await get_redis()
+        pubsub: PubSub = redis.pubsub()
         await pubsub.subscribe(
             f"notifications:{current_user.id}", "notifications:broadcast"
         )
@@ -74,7 +75,7 @@ async def read_notification(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> dict[str, str]:
-    updated = await notif_crud.mark_as_read(
+    updated: bool = await notif_crud.mark_as_read(
         session=db, notification_id=notification_id, user_id=current_user.id
     )
     if not updated:
