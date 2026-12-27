@@ -45,6 +45,8 @@ async def upload_document(
     )
     s3_key: str = f"{uuid.uuid4()}.{ext}" if ext else str(uuid.uuid4())
     content_type: str = file.content_type or "application/octet-stream"
+    if content_type == "text/plain":
+        content_type = "text/plain; charset=utf-8"
 
     await s3_client.upload_file(file.file, s3_key, content_type)
     DOC_UPLOAD_SIZE.labels(category=category).observe(file.size or 0)

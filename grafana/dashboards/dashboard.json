@@ -1,6 +1,7 @@
 {
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
+  "title": "Portal Monitoring",
   "metadata": {
     "name": "portal-monitoring",
     "namespace": "default",
@@ -1584,7 +1585,6 @@
       "hideTimepicker": false,
       "fiscalYearStartMonth": 0
     },
-    "title": "Portal Monitoring",
     "variables": [
       {
         "kind": "QueryVariable",

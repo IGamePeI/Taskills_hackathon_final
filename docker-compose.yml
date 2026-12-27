@@ -1,19 +1,19 @@
 services:
   promtail:
-    image: grafana/promtail:latest
+    image: grafana/promtail:3.4.2
     container_name: promtail
     volumes:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - ./promtail-config.yaml:/etc/promtail/config.yml
+      - promtaildata:/var/log
     command: -config.file=/etc/promtail/config.yml
-    privileged: true
     restart: unless-stopped
     networks:
       - app-network
 
   loki:
-    image: grafana/loki:latest
+    image: grafana/loki:3.4.2
     container_name: loki
     restart: unless-stopped
     volumes:
@@ -23,7 +23,7 @@ services:
       - app-network
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.1.0
     container_name: prometheus
     restart: unless-stopped
     volumes:
@@ -33,14 +33,14 @@ services:
       - app-network
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.5.2
     container_name: grafana
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=Z3veVWClOk4PTjVy
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
     volumes:
       - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
       - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml
@@ -65,7 +65,7 @@ services:
       - app-network
 
   nginx-exporter:
-    image: nginx/nginx-prometheus-exporter:latest
+    image: nginx/nginx-prometheus-exporter:1.4.0
     container_name: nginx-exporter
     restart: unless-stopped
     command:
@@ -78,8 +78,9 @@ services:
   backend:
     build: ./backend
     container_name: backend
+    restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,6 +92,12 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "uv run --no-sync python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8090/metrics\")' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     logging:
       driver: json-file
       options:
@@ -108,7 +115,7 @@ services:
     entrypoint: ["/bin/sh", "-c", "apk add --no-cache curl jq >/dev/null 2>&1 && /bin/sh /seed.sh"]
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     restart: "no"
     networks:
       - app-network
@@ -118,15 +125,15 @@ services:
     container_name: postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: hackaton
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: test
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgresdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d hackaton"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -134,11 +141,11 @@ services:
       - app-network
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:latest
+    image: prometheuscommunity/postgres-exporter:v0.16.0
     container_name: postgres-exporter
     restart: unless-stopped
     environment:
-      DATA_SOURCE_NAME: "postgresql://postgres:test@postgres:5432/hackaton?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,24 +153,24 @@ services:
       - app-network
 
   pgbouncer:
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.23.1-p3
     container_name: pgbouncer
     restart: unless-stopped
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_USER=postgres
-      - DB_PASSWORD=test
-      - DB_NAME=hackaton
+      - DB_USER=${POSTGRES_USER}
+      - DB_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_NAME=${POSTGRES_DB}
+      - AUTH_TYPE=plain
     volumes:
       - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
-      - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
     expose:
       - "6432"
     ports:
       - "127.0.0.1:6432:6432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 3
@@ -184,7 +191,7 @@ services:
       - app-network
 
   redis-exporter:
-    image: oliver006/redis_exporter:latest
+    image: oliver006/redis_exporter:v1.67.0
     container_name: redis-exporter
     restart: unless-stopped
     environment:
@@ -195,32 +202,34 @@ services:
       - app-network
 
   s3:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.1.0
+    container_name: s3
+    restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9005:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9005:9001"
     environment:
-      - RUSTFS_ACCESS_KEY=minioadmin
-      - RUSTFS_SECRET_KEY=minioadmin
+      - RUSTFS_ACCESS_KEY=${S3_ACCESS_KEY}
+      - RUSTFS_SECRET_KEY=${S3_SECRET_KEY}
     volumes:
       - s3_data:/data
     networks:
       - app-network
 
   rabbitmq:
-    image: rabbitmq:4.4.1-management
+    image: rabbitmq:4.0-management
     container_name: rabbitmq
     hostname: rabbitmq
-    restart: always
+    restart: unless-stopped
     environment:
-      - RABBITMQ_DEFAULT_USER=rmuser
-      - RABBITMQ_DEFAULT_PASS=rmpassword
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD}
       - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit disk_free_limit 2147483648
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
       - ./rabbitmq_enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     ports:
-      - "15672:15672"
+      - "127.0.0.1:15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -231,7 +240,7 @@ services:
       - app-network
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    image: ghcr.io/google/cadvisor:v0.62.0
     container_name: cadvisor
     restart: unless-stopped
     volumes:
@@ -251,5 +260,6 @@ volumes:
   grafanadata:
   prometheusdata:
   lokidata:
+  promtaildata:
   s3_data:
   rabbitmq_data:
