@@ -16,7 +16,7 @@ from utils.modules.redis import get_redis
 router = APIRouter(prefix="/v1/users", tags=["Users"])
 
 
-@router.post("/", response_model=user_schema.User, status_code=201)
+@router.post("/", response_model=user_schema.UserOut, status_code=201)
 @limiter.limit("5/second")
 async def create_user(
     request: Request,
@@ -64,7 +64,7 @@ async def upcoming_birthdays(
     return await user_crud.get_upcoming_birthdays(session=db, days=days)
 
 
-@router.get("/{user_id}", response_model=user_schema.User)
+@router.get("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
 async def read_user(
     request: Request,
@@ -83,14 +83,14 @@ async def read_user(
     )
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    user_data: dict[str, Any] = user_schema.User.model_validate(
+    user_data: dict[str, Any] = user_schema.UserOut.model_validate(
         db_user
     ).model_dump(mode="json")
     await redis.setex(cache_key, 600, json.dumps(user_data))
     return db_user
 
 
-@router.patch("/{user_id}", response_model=user_schema.User)
+@router.patch("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
 async def update_user(
     request: Request,

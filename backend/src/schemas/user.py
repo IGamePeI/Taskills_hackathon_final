@@ -54,6 +54,24 @@ class User(BaseModel):
         from_attributes = True
 
 
+class UserOut(BaseModel):
+    id: int
+    name: str
+    last_name: str
+    patronymic: str
+    email: EmailStr
+    phone_number: str
+    position: str
+    role: UserRole
+    subdivision: str
+    birth_date: date | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
 class UserShort(BaseModel):
     id: int
     name: str

@@ -1,7 +1,7 @@
 from datetime import timedelta
 from typing import Annotated, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crud import user as user_crud
@@ -9,7 +9,7 @@ from database.db import get_db_session
 from models.user import User
 from schemas import user as schema
 from utils import auth
-from utils.metrics import AUTH_EVENTS
+from utils.metrics import AUTH_EVENTS, BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
 from utils.security import config, security, verify_password
 
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/v1/auth", tags=["Auth"])
 
 
 @router.post("/login")
-@limiter.limit("5/second")
+@limiter.limit("5/minute")
 async def login(
     request: Request,
     user: schema.UserLogin,
@@ -27,13 +27,14 @@ async def login(
     db_user: User | None = await user_crud.get_user_by_phone_number(
         session=db, phone_number=user.phone_number
     )
-    if not db_user:
-        AUTH_EVENTS.labels(status="invalid_phone").inc()
-        raise HTTPException(status_code=401, detail="Invalid phone number")
 
-    if not verify_password(user.password, db_user.password):
-        AUTH_EVENTS.labels(status="invalid_password").inc()
-        raise HTTPException(status_code=401, detail="Invalid password")
+    if not db_user or not verify_password(user.password, db_user.password):
+        status_label = "invalid_phone" if not db_user else "invalid_password"
+        AUTH_EVENTS.labels(status=status_label).inc()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid phone number or password",
+        )
 
     access_token: str = security.create_access_token(
         uid=str(db_user.id), expiry=timedelta(minutes=15)
@@ -47,16 +48,26 @@ async def login(
         access_token,
         httponly=True,
         samesite="lax",
+        secure=False,
     )
     response.set_cookie(
         config.JWT_REFRESH_COOKIE_NAME,
         refresh_token,
         httponly=True,
         samesite="lax",
+        secure=False,
     )
-    response.set_cookie("is_login", "True", httponly=False, samesite="lax")
+    response.set_cookie(
+        "is_login",
+        "True",
+        httponly=False,
+        samesite="lax",
+        secure=False,
+    )
+
     AUTH_EVENTS.labels(status="success").inc()
-    return {"user_access_token": access_token}
+    BUSINESS_ACTIONS.labels(action="user_login").inc()
+    return {"status": "success"}
 
 
 @router.post(
@@ -75,5 +86,24 @@ async def refresh_access_token(
         new_access_token,
         httponly=True,
         samesite="lax",
+        secure=False,
     )
+    AUTH_EVENTS.labels(status="refreshed").inc()
     return {"status": "refreshed"}
+
+
+@router.get("/me", response_model=schema.UserOut)
+async def get_current_user(
+    user_data: Annotated[schema.User, Depends(auth.get_current_user)],
+) -> schema.User:
+    return user_data
+
+
+@router.post("/logout")
+@limiter.limit("5/second")
+async def logout(request: Request, response: Response) -> Dict[str, str]:
+    response.delete_cookie("is_login", samesite="lax", secure=False)
+    response.delete_cookie(config.JWT_ACCESS_COOKIE_NAME, samesite="lax", secure=False)
+    response.delete_cookie(config.JWT_REFRESH_COOKIE_NAME, samesite="lax", secure=False)
+    AUTH_EVENTS.labels(status="logout").inc()
+    return {"status": "success"}
