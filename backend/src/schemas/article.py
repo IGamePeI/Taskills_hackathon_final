@@ -1,21 +1,23 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
-class articleCreate(BaseModel):
+class ArticleCreate(BaseModel):
     category: str
     title: str
     content: str
 
 
-class articleUpdate(BaseModel):
+class ArticleUpdate(BaseModel):
     category: str | None = None
     title: str | None = None
     content: str | None = None
 
 
-class article(BaseModel):
+class ArticleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     category: str
     title: str
@@ -23,11 +25,10 @@ class article(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
-
 
 class ArticleHistoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     article_id: int
     editor_id: int | None
@@ -35,6 +36,3 @@ class ArticleHistoryResponse(BaseModel):
     title: str
     content: str
     changed_at: datetime
-
-    class Config:
-        from_attributes = True

@@ -1,7 +1,6 @@
 {
   "apiVersion": "dashboard.grafana.app/v2",
   "kind": "Dashboard",
-  "title": "Portal Monitoring",
   "metadata": {
     "name": "portal-monitoring",
     "namespace": "default",
@@ -15,6 +14,7 @@
     }
   },
   "spec": {
+    "title": "Portal Monitoring",
     "annotations": [
       {
         "kind": "AnnotationQuery",

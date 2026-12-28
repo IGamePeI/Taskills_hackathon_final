@@ -13,18 +13,16 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm;"))
         await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_articles_title_trgm ON articles USING gin (title gin_trgm_ops);"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_documents_title_trgm ON documents USING gin (title gin_trgm_ops);"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS idx_users_last_name_trgm ON users USING gin (last_name gin_trgm_ops);"
-            )
-        )
+        indexes: list[str] = [
+            "CREATE INDEX IF NOT EXISTS idx_articles_title_trgm ON articles USING gin (title gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_articles_content_trgm ON articles USING gin (content gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_documents_title_trgm ON documents USING gin (title gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_documents_description_trgm ON documents USING gin (description gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_users_name_trgm ON users USING gin (name gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_users_last_name_trgm ON users USING gin (last_name gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_users_patronymic_trgm ON users USING gin (patronymic gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_users_position_trgm ON users USING gin (position gin_trgm_ops);",
+            "CREATE INDEX IF NOT EXISTS idx_users_subdivision_trgm ON users USING gin (subdivision gin_trgm_ops);",
+        ]
+        for stmt in indexes:
+            await conn.execute(text(stmt))

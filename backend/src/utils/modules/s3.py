@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote
 
 import aioboto3
 from botocore.client import Config
@@ -41,7 +42,6 @@ class S3Client:
                 else:
                     raise
 
-    # pyrefly: ignore[implicit-any-parameter]
     async def upload_file(
         self, file_obj: Any, object_name: str, content_type: str
     ) -> str:
@@ -59,14 +59,22 @@ class S3Client:
             await s3.delete_object(Bucket=self.bucket, Key=object_name)
 
     async def get_presigned_url(
-        self, object_name: str, expires_in: int = 3600
+        self,
+        object_name: str,
+        expires_in: int = 3600,
+        download_filename: str | None = None,
     ) -> str:
+        params: dict[str, Any] = {"Bucket": self.bucket, "Key": object_name}
+        if download_filename:
+            encoded = quote(download_filename)
+            params["ResponseContentDisposition"] = (
+                f"attachment; filename*=UTF-8''{encoded}"
+            )
         async with self.session.client(**self.public_config) as s3:
             return await s3.generate_presigned_url(
                 "get_object",
-                Params={"Bucket": self.bucket, "Key": object_name},
+                Params=params,
                 ExpiresIn=expires_in,
             )
-
 
 s3_client = S3Client()

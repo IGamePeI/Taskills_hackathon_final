@@ -14,11 +14,14 @@ from fastapi import (
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from crud import document as doc_crud
 from database.db import get_db_session
 from models import document as doc_model
+from models import user as user_model
 from schemas import document as doc_schema
 from schemas.notification import NotificationEvent
+from utils.auth import get_current_admin, get_current_user
 from utils.metrics import BUSINESS_ACTIONS, CACHE_OPS, DOC_UPLOAD_SIZE
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
@@ -27,6 +30,21 @@ from utils.modules.s3 import s3_client
 
 router = APIRouter(prefix="/v1/docs", tags=["Documents"])
 
+ALLOWED_MIME_TYPES: set[str] = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/plain",
+    "text/csv",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/zip",
+}
 
 @router.post("/", response_model=doc_schema.DocumentResponse, status_code=201)
 @limiter.limit("5/second")
@@ -36,31 +54,55 @@ async def upload_document(
     category: Annotated[str, Form(...)],
     file: Annotated[UploadFile, File(...)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    admin: Annotated[user_model.User, Depends(get_current_admin)],
     description: Annotated[str | None, Form()] = None,
 ) -> doc_model.Document:
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if file.size is not None and file.size > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Размер файла превышает {settings.MAX_UPLOAD_SIZE_MB} МБ",
+        )
+
+    raw_content_type: str = file.content_type or "application/octet-stream"
+    if raw_content_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Неподдерживаемый тип файла: {raw_content_type}",
+        )
+
     ext: str = (
-        file.filename.split(".")[-1]
+        file.filename.split(".")[-1].lower()
         if file.filename and "." in file.filename
         else ""
     )
     s3_key: str = f"{uuid.uuid4()}.{ext}" if ext else str(uuid.uuid4())
-    content_type: str = file.content_type or "application/octet-stream"
-    if content_type == "text/plain":
-        content_type = "text/plain; charset=utf-8"
+    content_type: str = (
+        "text/plain; charset=utf-8"
+        if raw_content_type == "text/plain"
+        else raw_content_type
+    )
 
     await s3_client.upload_file(file.file, s3_key, content_type)
-    DOC_UPLOAD_SIZE.labels(category=category).observe(file.size or 0)
-    BUSINESS_ACTIONS.labels(action="document_uploaded").inc()
+    try:
+        DOC_UPLOAD_SIZE.labels(category=category).observe(file.size or 0)
+        BUSINESS_ACTIONS.labels(action="document_uploaded").inc()
 
-    doc_in = doc_schema.DocumentCreate(
-        title=title,
-        category=category,
-        description=description,
-        s3_key=s3_key,
-        file_name=file.filename or s3_key,
-        content_type=content_type,
-    )
-    new_doc: doc_model.Document = await doc_crud.create_document(session=db, doc=doc_in)
+        doc_in = doc_schema.DocumentCreate(
+            title=title,
+            category=category,
+            description=description,
+            s3_key=s3_key,
+            file_name=file.filename or s3_key,
+            content_type=content_type,
+        )
+        new_doc: doc_model.Document = await doc_crud.create_document(
+            session=db, doc=doc_in
+        )
+    except Exception:
+        await s3_client.delete_file(s3_key)
+        raise
+
     await rabbitmq_client.publish_notification(
         NotificationEvent(
             user_id=None,
@@ -70,19 +112,18 @@ async def upload_document(
     )
     return new_doc
 
-
 @router.get("/", response_model=list[doc_schema.DocumentResponse])
 @limiter.limit("5/second")
 async def list_documents(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
     category: str | None = None,
     search: str | None = None,
 ) -> Sequence[doc_model.Document]:
     return await doc_crud.get_documents(
         session=db, category=category, search=search
     )
-
 
 @router.get("/{doc_id}", response_model=doc_schema.DocumentCard)
 @limiter.limit("5/second")
@@ -91,6 +132,7 @@ async def read_document(
     doc_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> doc_schema.DocumentCard:
     cache_key: str = f"doc:{doc_id}"
     cached_doc = await redis.get(cache_key)
@@ -105,7 +147,9 @@ async def read_document(
     if db_doc is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    file_url: str = await s3_client.get_presigned_url(db_doc.s3_key, expires_in=3600)
+    file_url: str = await s3_client.get_presigned_url(
+        db_doc.s3_key, expires_in=3600, download_filename=db_doc.file_name
+    )
     card_data = doc_schema.DocumentCard(
         id=db_doc.id,
         title=db_doc.title,
@@ -122,7 +166,6 @@ async def read_document(
     )
     return card_data
 
-
 @router.patch("/{doc_id}", response_model=doc_schema.DocumentResponse)
 @limiter.limit("5/second")
 async def update_document(
@@ -131,6 +174,7 @@ async def update_document(
     doc: doc_schema.DocumentUpdate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
+    admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> doc_model.Document:
     updated_doc: doc_model.Document | None = await doc_crud.update_document(
         session=db, doc_id=doc_id, doc=doc
@@ -140,7 +184,6 @@ async def update_document(
     await redis.delete(f"doc:{doc_id}")
     return updated_doc
 
-
 @router.delete("/{doc_id}", status_code=204)
 @limiter.limit("5/second")
 async def delete_document(
@@ -148,6 +191,7 @@ async def delete_document(
     doc_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
+    admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
     deleted_doc: doc_model.Document | None = await doc_crud.delete_document(
         session=db, doc_id=doc_id
@@ -156,5 +200,4 @@ async def delete_document(
         await s3_client.delete_file(deleted_doc.s3_key)
         await redis.delete(f"doc:{doc_id}")
         return None
-    else:
-        raise HTTPException(status_code=404, detail="Document not found")
+    raise HTTPException(status_code=404, detail="Document not found")

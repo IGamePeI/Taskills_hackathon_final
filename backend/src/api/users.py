@@ -1,20 +1,31 @@
 import json
+import uuid
 from typing import Annotated, Any, Sequence
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from redis.asyncio import Redis
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crud import user as user_crud
 from database.db import get_db_session
 from models import user as user_model
 from schemas import user as user_schema
+from utils.auth import (
+    get_current_admin,
+    get_current_user,
+    get_optional_current_user,
+)
+from utils.enums import UserRole
 from utils.metrics import CACHE_OPS
 from utils.modules.limiter import limiter
 from utils.modules.redis import get_redis
+from utils.modules.s3 import s3_client
 
 router = APIRouter(prefix="/v1/users", tags=["Users"])
 
+ALLOWED_AVATAR_TYPES: set[str] = {"image/jpeg", "image/png", "image/webp"}
+MAX_AVATAR_BYTES: int = 5 * 1024 * 1024
 
 @router.post("/", response_model=user_schema.UserOut, status_code=201)
 @limiter.limit("5/second")
@@ -22,7 +33,18 @@ async def create_user(
     request: Request,
     user: user_schema.UserCreate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-) -> Sequence[user_model.User] | Any:
+    current_user: Annotated[user_model.User | None, Depends(get_optional_current_user)],
+) -> user_model.User:
+    user_count = await db.scalar(select(func.count()).select_from(user_model.User))
+    if user_count and (current_user is None or current_user.role != UserRole.ADMIN):
+        raise HTTPException(
+            status_code=403,
+            detail="Для создания пользователей требуется роль администратора",
+        )
+    if not user_count and user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=403, detail="Первым пользователем должен быть администратор"
+        )
     db_user: user_model.User | None = await user_crud.get_user_by_phone_number(
         session=db, phone_number=user.phone_number
     )
@@ -32,12 +54,85 @@ async def create_user(
         )
     return await user_crud.create_user(session=db, user=user)
 
+@router.post("/me/avatar", response_model=user_schema.UserOut)
+@limiter.limit("5/minute")
+async def upload_my_avatar(
+    request: Request,
+    file: Annotated[UploadFile, File(...)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
+) -> user_model.User:
+    if file.size is not None and file.size > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=413, detail="Размер аватара не должен превышать 5 МБ")
+    content_type = file.content_type or ""
+    if content_type not in ALLOWED_AVATAR_TYPES:
+        raise HTTPException(status_code=415, detail="Разрешены только JPEG, PNG и WebP")
+
+    ext = file.filename.split(".")[-1].lower() if file.filename and "." in file.filename else "jpg"
+    new_key = f"avatars/{current_user.id}_{uuid.uuid4()}.{ext}"
+    old_key = current_user.avatar_key
+
+    await s3_client.upload_file(file.file, new_key, content_type)
+    try:
+        current_user.avatar_key = new_key
+        db.add(current_user)
+        await db.flush()
+        await db.refresh(current_user)
+    except Exception:
+        await s3_client.delete_file(new_key)
+        raise
+
+    if old_key:
+        await s3_client.delete_file(old_key)
+    await redis.delete(f"user:{current_user.id}", f"avatar_url:{current_user.id}")
+    return current_user
+
+@router.delete("/me/avatar", status_code=204)
+@limiter.limit("5/minute")
+async def delete_my_avatar(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
+) -> None:
+    if current_user.avatar_key:
+        old_key = current_user.avatar_key
+        current_user.avatar_key = None
+        db.add(current_user)
+        await db.flush()
+        await s3_client.delete_file(old_key)
+        await redis.delete(f"user:{current_user.id}", f"avatar_url:{current_user.id}")
+
+@router.get("/{user_id}/avatar")
+@limiter.limit("20/second")
+async def get_user_avatar_url(
+    request: Request,
+    user_id: int,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
+) -> dict[str, str | None]:
+    cache_key = f"avatar_url:{user_id}"
+    cached = await redis.get(cache_key)
+    if cached is not None:
+        return {"avatar_url": cached or None}
+    db_user = await user_crud.get_user(session=db, user_id=user_id)
+    if db_user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not db_user.avatar_key:
+        await redis.setex(cache_key, 300, "")
+        return {"avatar_url": None}
+    url = await s3_client.get_presigned_url(db_user.avatar_key, expires_in=3600)
+    await redis.setex(cache_key, 3000, url)
+    return {"avatar_url": url}
 
 @router.get("/", response_model=list[user_schema.UserShort])
 @limiter.limit("5/second")
 async def list_users(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
     name: str | None = None,
     last_name: str | None = None,
     subdivision: str | None = None,
@@ -53,16 +148,15 @@ async def list_users(
         search=search,
     )
 
-
 @router.get("/birthdays", response_model=list[user_schema.UserShort])
 @limiter.limit("10/second")
 async def upcoming_birthdays(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
     days: int = 14,
 ) -> Sequence[user_model.User]:
     return await user_crud.get_upcoming_birthdays(session=db, days=days)
-
 
 @router.get("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
@@ -71,7 +165,10 @@ async def read_user(
     user_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-) -> Sequence[user_model.User] | Any:
+    current_user: Annotated[user_model.User, Depends(get_current_user)],
+) -> Any:
+    if current_user.role != UserRole.ADMIN and current_user.id != user_id:
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
     cache_key: str = f"user:{user_id}"
     cached_user = await redis.get(cache_key)
     if cached_user:
@@ -89,7 +186,6 @@ async def read_user(
     await redis.setex(cache_key, 600, json.dumps(user_data))
     return db_user
 
-
 @router.patch("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
 async def update_user(
@@ -98,16 +194,15 @@ async def update_user(
     user: user_schema.UserUpdate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-) -> Sequence[user_model.User] | Any:
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+) -> user_model.User:
     updated_user: user_model.User | None = await user_crud.update_user(
         session=db, user_id=user_id, user=user
     )
     if updated_user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    await db.refresh(updated_user)
     await redis.delete(f"user:{user_id}")
     return updated_user
-
 
 @router.delete("/{user_id}", status_code=204)
 @limiter.limit("5/second")
@@ -116,10 +211,13 @@ async def delete_user(
     user_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
 ) -> None:
-    deleted: bool = await user_crud.delete_user(session=db, user_id=user_id)
-    if deleted:
-        await redis.delete(f"user:{user_id}")
-        return None
-    else:
+    db_user = await user_crud.get_user(session=db, user_id=user_id)
+    if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    avatar_key = db_user.avatar_key
+    await user_crud.delete_user(session=db, user_id=user_id)
+    if avatar_key:
+        await s3_client.delete_file(avatar_key)
+    await redis.delete(f"user:{user_id}", f"avatar_url:{user_id}")

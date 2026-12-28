@@ -11,6 +11,7 @@ from models.article import Articles
 from models.document import Document
 from models.user import User
 from schemas.search import GlobalSearchResponse
+from utils.auth import get_current_user
 from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
 
@@ -23,6 +24,7 @@ async def global_search(
     request: Request,
     q: Annotated[str, Query(min_length=2, description="Поисковый запрос")],
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> GlobalSearchResponse:
     BUSINESS_ACTIONS.labels(action="search").inc()
     users: list[User] = await user_crud.get_users(session=db, search=q)

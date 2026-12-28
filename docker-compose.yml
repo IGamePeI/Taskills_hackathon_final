@@ -33,7 +33,7 @@ services:
       - app-network
 
   grafana:
-    image: grafana/grafana:11.5.2
+    image: grafana/grafana:13.2.0
     container_name: grafana
     restart: unless-stopped
     ports:
@@ -41,6 +41,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      - GF_FEATURE_TOGGLES_ENABLE=provisioning kubernetesDashboards dashboardScene dashboardNewLayouts
     volumes:
       - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
       - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml
@@ -112,7 +113,7 @@ services:
     container_name: db-seed
     volumes:
       - ./seed.sh:/seed.sh:ro
-    entrypoint: ["/bin/sh", "-c", "apk add --no-cache curl jq >/dev/null 2>&1 && /bin/sh /seed.sh"]
+    entrypoint: ["/bin/sh", "-c", "apk add --no-cache curl jq coreutils >/dev/null 2>&1 && /bin/sh /seed.sh"]
     depends_on:
       backend:
         condition: service_healthy

@@ -17,7 +17,7 @@ async def get_vacation(
 ) -> vac_model.Vacation | None:
     result: Result[tuple[vac_model.Vacation]] = await session.execute(
         select(vac_model.Vacation)
-        .options(selectinload(vac_model.Vacation.user))
+        .options(selectinload(vac_model.Vacation.user), selectinload(vac_model.Vacation.deputy))
         .filter(vac_model.Vacation.id == vacation_id)
     )
     return result.scalar_one_or_none()
@@ -34,7 +34,7 @@ async def get_vacations(
     query: Select[tuple[vac_model.Vacation]] = (
         select(vac_model.Vacation)
         .join(vac_model.Vacation.user)
-        .options(selectinload(vac_model.Vacation.user))
+        .options(selectinload(vac_model.Vacation.user), selectinload(vac_model.Vacation.deputy))
         .order_by(vac_model.Vacation.start_date.asc())
     )
 
@@ -59,8 +59,10 @@ async def create_vacation(
     db_vac = vac_model.Vacation(**vacation.model_dump())
     session.add(db_vac)
     await session.flush()
-    await session.refresh(db_vac)
-    return db_vac
+    created = await get_vacation(session=session, vacation_id=db_vac.id)
+    if created is None:
+        raise RuntimeError("Failed to fetch newly created vacation")
+    return created
 
 
 async def update_vacation(
@@ -74,8 +76,7 @@ async def update_vacation(
             setattr(db_vac, key, value)
         session.add(db_vac)
         await session.flush()
-        await session.refresh(db_vac)
-        return db_vac
+        return await get_vacation(session=session, vacation_id=vacation_id)
     return None
 
 

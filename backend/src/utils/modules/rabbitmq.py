@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import logging
 
@@ -21,8 +22,7 @@ class RabbitMQClient:
         self.connection: aio_pika.abc.AbstractRobustConnection | None = None
         self.channel: aio_pika.abc.AbstractChannel | None = None
         self.queue_name = "portal_notifications"
-        # pyrefly: ignore[implicit-any-type-argument]
-        self._consumer_task: asyncio.Task | None = None
+        self._consumer_task: asyncio.Task[None] | None = None
 
     async def connect(self) -> None:
         self.connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
@@ -34,10 +34,8 @@ class RabbitMQClient:
     async def close(self) -> None:
         if self._consumer_task:
             self._consumer_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._consumer_task
-            except asyncio.CancelledError:
-                pass
         if self.channel and not self.channel.is_closed:
             await self.channel.close()
         if self.connection and not self.connection.is_closed:
@@ -55,12 +53,26 @@ class RabbitMQClient:
         )
 
     async def _consume(self) -> None:
-        if not self.channel:
-            return
-        queue: AbstractQueue = await self.channel.declare_queue(self.queue_name, durable=True)
-        async with queue.iterator() as queue_iter:
-            async for message in queue_iter:
-                await self._process_message(message)
+        while True:
+            try:
+                if not self.channel or self.channel.is_closed:
+                    if self.connection and not self.connection.is_closed:
+                        self.channel = await self.connection.channel()
+                        await self.channel.set_qos(prefetch_count=10)
+                    else:
+                        await asyncio.sleep(2)
+                        continue
+                queue: AbstractQueue = await self.channel.declare_queue(
+                    self.queue_name, durable=True
+                )
+                async with queue.iterator() as queue_iter:
+                    async for message in queue_iter:
+                        await self._process_message(message)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.exception("RabbitMQ consumer error, retrying in 3s: %s", exc)
+                await asyncio.sleep(3)
 
     async def _process_message(self, message: AbstractIncomingMessage) -> None:
         async with message.process(requeue=False):

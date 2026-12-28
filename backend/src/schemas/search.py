@@ -1,12 +1,12 @@
 from pydantic import BaseModel
 
-from schemas.article import article as ArticleSchema
+from schemas.article import ArticleResponse
 from schemas.document import DocumentResponse
-from schemas.user import User as UserSchema
+from schemas.user import UserShort
 
 
 class GlobalSearchResponse(BaseModel):
     query: str
-    users: list[UserSchema]
-    articles: list[ArticleSchema]
+    users: list[UserShort]
+    articles: list[ArticleResponse]
     documents: list[DocumentResponse]

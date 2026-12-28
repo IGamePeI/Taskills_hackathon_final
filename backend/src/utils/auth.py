@@ -81,6 +81,23 @@ async def get_current_admin(
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=403,
-            detail="Недостаточно прав (требуется роль администратора)",
+            detail="Недостаточно прав",
         )
     return current_user
+
+
+async def get_optional_current_user(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> user_model.User | None:
+    token = request.cookies.get(settings.USER_ACCESS_TOKEN_NAME) if request else None
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        user_id = payload.get("sub")
+        if not user_id:
+            return None
+        return await crud.get_user(session=session, user_id=int(user_id))
+    except (JWTError, ValueError, TypeError):
+        return None

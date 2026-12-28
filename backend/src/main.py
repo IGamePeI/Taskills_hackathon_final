@@ -8,6 +8,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from slowapi.middleware import SlowAPIMiddleware
 
 from api import main_router
+from config import settings
 from crud import init_db
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
@@ -32,16 +33,7 @@ app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:8090",
-        "http://127.0.0.1:8080",
-        "http://localhost:8080",
-        "http://localhost:3000",
-        "http://localhost:9090",
-        "http://localhost:9080",
-        "http://localhost:80",
-        "http://localhost",
-    ],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

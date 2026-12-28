@@ -1,9 +1,9 @@
-from datetime import timedelta
 from typing import Annotated, Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from crud import user as user_crud
 from database.db import get_db_session
 from models.user import User
@@ -37,10 +37,10 @@ async def login(
         )
 
     access_token: str = security.create_access_token(
-        uid=str(db_user.id), expiry=timedelta(minutes=15)
+        uid=str(db_user.id), expiry=config.JWT_ACCESS_TOKEN_EXPIRES
     )
     refresh_token: str = security.create_refresh_token(
-        uid=str(db_user.id), expiry=timedelta(days=7)
+        uid=str(db_user.id), expiry=config.JWT_REFRESH_TOKEN_EXPIRES
     )
 
     response.set_cookie(
@@ -48,21 +48,21 @@ async def login(
         access_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
     )
     response.set_cookie(
         config.JWT_REFRESH_COOKIE_NAME,
         refresh_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
     )
     response.set_cookie(
         "is_login",
         "True",
         httponly=False,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
     )
 
     AUTH_EVENTS.labels(status="success").inc()
@@ -73,37 +73,44 @@ async def login(
 @router.post(
     "/refresh", dependencies=[Depends(security.refresh_token_required)]
 )
+@limiter.limit("10/minute")
 async def refresh_access_token(
     request: Request,
     response: Response,
     user_id: Annotated[str, Depends(auth.get_refresh_token)],
 ) -> Dict[str, str]:
     new_access_token: str = security.create_access_token(
-        uid=user_id, expiry=timedelta(minutes=15)
+        uid=user_id, expiry=config.JWT_ACCESS_TOKEN_EXPIRES
     )
     response.set_cookie(
         config.JWT_ACCESS_COOKIE_NAME,
         new_access_token,
         httponly=True,
         samesite="lax",
-        secure=False,
+        secure=settings.COOKIE_SECURE,
     )
     AUTH_EVENTS.labels(status="refreshed").inc()
     return {"status": "refreshed"}
 
 
 @router.get("/me", response_model=schema.UserOut)
+@limiter.limit("10/second")
 async def get_current_user(
-    user_data: Annotated[schema.User, Depends(auth.get_current_user)],
-) -> schema.User:
+    request: Request,
+    user_data: Annotated[User, Depends(auth.get_current_user)],
+) -> User:
     return user_data
 
 
 @router.post("/logout")
 @limiter.limit("5/second")
 async def logout(request: Request, response: Response) -> Dict[str, str]:
-    response.delete_cookie("is_login", samesite="lax", secure=False)
-    response.delete_cookie(config.JWT_ACCESS_COOKIE_NAME, samesite="lax", secure=False)
-    response.delete_cookie(config.JWT_REFRESH_COOKIE_NAME, samesite="lax", secure=False)
+    response.delete_cookie("is_login", samesite="lax", secure=settings.COOKIE_SECURE)
+    response.delete_cookie(
+        config.JWT_ACCESS_COOKIE_NAME, samesite="lax", secure=settings.COOKIE_SECURE
+    )
+    response.delete_cookie(
+        config.JWT_REFRESH_COOKIE_NAME, samesite="lax", secure=settings.COOKIE_SECURE
+    )
     AUTH_EVENTS.labels(status="logout").inc()
     return {"status": "success"}

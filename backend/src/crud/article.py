@@ -19,17 +19,16 @@ async def get_article(
     )
     return result.scalar_one_or_none()
 
-
 async def get_articles(
     session: AsyncSession,
     category: str | None = None,
     search: str | None = None,
 ) -> list[article_model.Articles]:
-    query = select(article_model.Articles).order_by(
-        article_model.Articles.created_at.desc()
-    )
+    query: Select[tuple[article_model.Articles]] = select(
+        article_model.Articles
+    ).order_by(article_model.Articles.created_at.desc())
     if category:
-        query: Select[tuple[article_model.Articles]] = query.filter(article_model.Articles.category == category)
+        query = query.filter(article_model.Articles.category == category)
     if search:
         pattern: str = f"%{search}%"
         query = query.filter(
@@ -41,9 +40,8 @@ async def get_articles(
     result: Result[tuple[article_model.Articles]] = await session.execute(query)
     return list(result.scalars().all())
 
-
 async def create_article(
-    session: AsyncSession, article: article_schema.articleCreate
+    session: AsyncSession, article: article_schema.ArticleCreate
 ) -> article_model.Articles:
     db_article = article_model.Articles(**article.model_dump())
     session.add(db_article)
@@ -51,11 +49,10 @@ async def create_article(
     await session.refresh(db_article)
     return db_article
 
-
 async def update_article(
     session: AsyncSession,
     article_id: int,
-    article: article_schema.articleUpdate,
+    article: article_schema.ArticleUpdate,
     editor_id: int | None = None,
 ) -> article_model.Articles | None:
     db_article: article_model.Articles | None = await get_article(
@@ -79,6 +76,41 @@ async def update_article(
         return db_article
     return None
 
+async def restore_article_version(
+    session: AsyncSession,
+    article_id: int,
+    history_id: int,
+    editor_id: int | None = None,
+) -> article_model.Articles | None:
+    db_article = await get_article(session=session, article_id=article_id)
+    if db_article is None:
+        return None
+    res = await session.execute(
+        select(article_model.ArticleHistory).filter(
+            article_model.ArticleHistory.id == history_id,
+            article_model.ArticleHistory.article_id == article_id,
+        )
+    )
+    history_record = res.scalar_one_or_none()
+    if history_record is None:
+        return None
+
+    backup_entry = article_model.ArticleHistory(
+        article_id=db_article.id,
+        editor_id=editor_id,
+        category=db_article.category,
+        title=db_article.title,
+        content=db_article.content,
+    )
+    session.add(backup_entry)
+
+    db_article.category = history_record.category
+    db_article.title = history_record.title
+    db_article.content = history_record.content
+    session.add(db_article)
+    await session.flush()
+    await session.refresh(db_article)
+    return db_article
 
 async def delete_article(session: AsyncSession, article_id: int) -> bool:
     db_article: article_model.Articles | None = await get_article(
@@ -95,7 +127,6 @@ async def delete_article(session: AsyncSession, article_id: int) -> bool:
         await session.flush()
         return True
     return False
-
 
 async def get_article_history(
     session: AsyncSession, article_id: int

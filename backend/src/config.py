@@ -20,6 +20,22 @@ class Settings(BaseSettings):
     S3_BUCKET_NAME: str = Field(default=...)
     S3_PUBLIC_URL: str = Field(default=...)
     RABBITMQ_URL: str = Field(default=...)
+    REDIS_URL: str = Field(default="redis://redis:6379/0")
+
+    COOKIE_SECURE: bool = Field(default=False)
+    MAX_UPLOAD_SIZE_MB: int = Field(default=20)
+    CORS_ORIGINS: list[str] = Field(
+        default=[
+            "http://127.0.0.1:8090",
+            "http://127.0.0.1:8080",
+            "http://localhost:8080",
+            "http://localhost:3000",
+            "http://localhost:9090",
+            "http://localhost:9080",
+            "http://localhost:80",
+            "http://localhost",
+        ]
+    )
 
     @property
     def db_url(self) -> str:
