@@ -4,7 +4,7 @@
   width: min(calc(100% - var(--space-16)), var(--content-width));
   min-height: 620px;
   margin: 0 auto;
-  padding: 82px 0 100px;
+  padding: var(--page-top-offset) 0 100px;
 }
 
 .documents-heading {
@@ -332,7 +332,7 @@
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgb(4 24 11 / 65%);
+  background: color-mix(in srgb, var(--color-forest-deep) 65%, transparent);
   cursor: pointer;
 }
 
@@ -436,10 +436,6 @@
 // планшеты
 
 @media (max-width: $tablet) {
-  .documents-page {
-    width: min(calc(100% - var(--space-10)), var(--content-width));
-  }
-
   .documents-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -450,7 +446,7 @@
 @media (max-width: $mobile) {
   .documents-page {
     width: calc(100% - var(--space-6));
-    padding: var(--space-10) 0 var(--space-12);
+    padding: var(--page-top-offset) 0 var(--space-12);
   }
 
   .documents-heading {

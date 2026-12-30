@@ -4,7 +4,7 @@
   width: min(calc(100% - var(--space-16)), 900px);
   min-height: 620px;
   margin: 0 auto;
-  padding: 64px 0 100px;
+  padding: var(--page-top-offset) 0 100px;
 }
 
 .article-back {
@@ -161,7 +161,7 @@
 @media (max-width: $mobile) {
   .article-page {
     width: calc(100% - var(--space-6));
-    padding: var(--space-8) 0 var(--space-12);
+    padding: var(--page-top-offset) 0 var(--space-12);
   }
 
   .article-content {

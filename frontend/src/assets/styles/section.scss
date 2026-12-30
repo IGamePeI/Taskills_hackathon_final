@@ -4,7 +4,7 @@
   width: min(calc(100% - 64px), var(--content-width));
   min-height: 620px;
   margin: 0 auto;
-  padding: 82px 10px 100px;
+  padding: var(--page-top-offset) 0 100px;
 
   h1 {
     max-width: 800px;
@@ -17,7 +17,7 @@
 
 .section-kicker,
 .placeholder-label {
-  color: #748278;
+  color: var(--color-muted);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.13em;
@@ -25,7 +25,7 @@
 
 .section-description {
   max-width: 600px;
-  color: #758179;
+  color: var(--color-ink-soft);
   font-size: 15px;
   line-height: 1.7;
 }
@@ -37,7 +37,7 @@
   padding: 38px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: #ffffff;
+  background: var(--color-surface);
 
   h2 {
     margin: 15px 0 8px;
@@ -46,7 +46,7 @@
   p {
     max-width: 490px;
     margin: 0;
-    color: #7d8981;
+    color: var(--color-ink-soft);
     font-size: 12px;
     line-height: 1.7;
   }
@@ -58,4 +58,10 @@
   right: 32px;
   color: var(--color-green-hover);
   font-size: 23px;
+}
+
+@media (max-width: $mobile) {
+  .section-page {
+    width: calc(100% - var(--space-6));
+  }
 }

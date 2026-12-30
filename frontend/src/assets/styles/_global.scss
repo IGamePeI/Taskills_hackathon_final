@@ -1,5 +1,22 @@
 @use './variables' as *;
 
+:root {
+  // единый верхний отступ страниц под шапкой, как у главной
+  --page-top-offset: var(--space-8);
+}
+
+@media (max-width: $mobile) {
+  :root {
+    --page-top-offset: var(--space-10);
+  }
+}
+
+@media (max-width: $small-mobile) {
+  :root {
+    --page-top-offset: var(--space-8);
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -50,7 +67,7 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid rgb(0 201 107 / 35%);
+  outline: 3px solid color-mix(in srgb, var(--color-green) 35%, transparent);
   outline-offset: 3px;
 }
 
@@ -76,7 +93,7 @@ h3 {
 }
 
 ::selection {
-  color: #ffffff;
+  color: var(--color-surface);
   background: var(--color-forest);
 }
 

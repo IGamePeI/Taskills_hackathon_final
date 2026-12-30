@@ -4,7 +4,7 @@
   width: min(calc(100% - var(--space-16)), var(--content-width));
   min-height: 620px;
   margin: 0 auto;
-  padding: var(--space-8) 0 100px;
+  padding: var(--page-top-offset) 0 100px;
 }
 
 .admin-requests-heading {
@@ -278,8 +278,8 @@
 
 @media (max-width: $mobile) {
   .admin-requests-page {
-    width: calc(100% - 32px);
-    padding: var(--space-10) 0 var(--space-16);
+    width: calc(100% - var(--space-6));
+    padding: var(--page-top-offset) 0 var(--space-16);
   }
 
   .admin-requests-heading {

@@ -1,9 +1,9 @@
 @use './variables' as *;
 
 .employee-profile {
-  width: min(100% - 48px, var(--content-width));
+  width: min(calc(100% - var(--space-16)), var(--content-width));
   margin: 0 auto;
-  padding: var(--space-8) 0 var(--space-20);
+  padding: var(--page-top-offset) 0 var(--space-20);
 
   &__back {
     display: inline-flex;
@@ -30,13 +30,13 @@
     padding: var(--space-10);
     border-radius: var(--radius-xl);
     background: var(--color-forest);
-    color: white;
+    color: var(--color-surface);
   }
 
   &__kicker {
     display: block;
     margin-bottom: var(--space-8);
-    color: rgb(255 255 255 / 65%);
+    color: color-mix(in srgb, var(--color-surface) 65%, transparent);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.12em;
@@ -54,10 +54,10 @@
     width: 104px;
     height: 104px;
     place-items: center;
-    border: 1px solid rgb(255 255 255 / 20%);
+    border: 1px solid color-mix(in srgb, var(--color-surface) 20%, transparent);
     border-radius: var(--radius-lg);
-    background: rgb(255 255 255 / 12%);
-    color: white;
+    background: color-mix(in srgb, var(--color-surface) 12%, transparent);
+    color: var(--color-surface);
     font-size: 32px;
     font-weight: 700;
   }
@@ -67,7 +67,7 @@
 
     h1 {
       margin: 0;
-      color: white;
+      color: var(--color-surface);
       font-size: clamp(26px, 4vw, 40px);
       line-height: 1.15;
       overflow-wrap: anywhere;
@@ -75,7 +75,7 @@
 
     p {
       margin: var(--space-3) 0 0;
-      color: rgb(255 255 255 / 72%);
+      color: color-mix(in srgb, var(--color-surface) 72%, transparent);
       font-size: 16px;
     }
   }
@@ -84,10 +84,10 @@
     display: inline-flex;
     margin-top: var(--space-8);
     padding: 9px 14px;
-    border: 1px solid rgb(255 255 255 / 18%);
+    border: 1px solid color-mix(in srgb, var(--color-surface) 18%, transparent);
     border-radius: var(--radius-pill);
-    background: rgb(255 255 255 / 9%);
-    color: rgb(255 255 255 / 85%);
+    background: color-mix(in srgb, var(--color-surface) 9%, transparent);
+    color: color-mix(in srgb, var(--color-surface) 85%, transparent);
     font-size: 12px;
   }
 
@@ -236,8 +236,7 @@
 
 @media (max-width: $mobile) {
   .employee-profile {
-    width: min(100% - 32px, var(--content-width));
-    padding-top: var(--space-6);
+    width: calc(100% - var(--space-6));
 
     &__heading {
       padding: var(--space-6);

@@ -4,7 +4,7 @@
   width: min(calc(100% - var(--space-16)), var(--content-width));
   min-height: 620px;
   margin: 0 auto;
-  padding: 82px 0 100px;
+  padding: var(--page-top-offset) 0 100px;
 }
 
 .vacations-heading {
@@ -358,10 +358,6 @@
 // адаптация под планшеты
 
 @media (max-width: $tablet) {
-  .vacations-page {
-    padding-top: var(--space-16);
-  }
-
   .vacations-day {
     min-height: 110px;
     padding: var(--space-2);
@@ -376,8 +372,8 @@
 
 @media (max-width: $mobile) {
   .vacations-page {
-    width: calc(100% - var(--space-8));
-    padding: var(--space-12) 0 var(--space-16);
+    width: calc(100% - var(--space-6));
+    padding: var(--page-top-offset) 0 var(--space-16);
   }
 
   .vacations-heading {

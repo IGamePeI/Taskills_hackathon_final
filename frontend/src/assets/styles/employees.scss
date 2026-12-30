@@ -4,7 +4,7 @@
   width: min(calc(100% - var(--space-16)), var(--content-width));
   min-height: 620px;
   margin: 0 auto;
-  padding: 82px 0 100px;
+  padding: var(--page-top-offset) 0 100px;
 }
 
 // заголовок и количество результатов
@@ -77,7 +77,7 @@
 
   &:focus-within {
     border-color: var(--color-green);
-    box-shadow: 0 0 0 3px rgb(0 201 107 / 10%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-green) 10%, transparent);
   }
 
   input {
@@ -243,7 +243,7 @@
 }
 
 .employees-state--error h2 {
-  color: #a53c32;
+  color: var(--color-red);
 }
 
 .employees-loader {
@@ -282,10 +282,6 @@
 // адаптация под планшеты
 
 @media (max-width: $tablet) {
-  .employees-page {
-    padding-top: var(--space-16);
-  }
-
   .employees-list__header,
   .employee-row {
     grid-template-columns: minmax(210px, 1.3fr) minmax(150px, 1fr) minmax(150px, 1fr);
@@ -308,8 +304,8 @@
 
 @media (max-width: $mobile) {
   .employees-page {
-    width: calc(100% - 32px);
-    padding: var(--space-12) 0 var(--space-16);
+    width: calc(100% - var(--space-6));
+    padding: var(--page-top-offset) 0 var(--space-16);
   }
 
   .employees-heading {
@@ -386,7 +382,7 @@
 
 @media (max-width: $small-mobile) {
   .employees-page {
-    width: calc(100% - 24px);
+    width: calc(100% - var(--space-6));
   }
 
   .employee-row {

@@ -66,8 +66,8 @@ async function handleRegister() {
 <template>
   <section class="register-page">
     <div class="register-container">
-      <div class="register-card">
-        <div v-if="registrationSubmitted" class="register-success" role="status">
+      <div v-if="registrationSubmitted" class="register-card">
+        <div class="register-success" role="status">
           <span class="register-eyebrow">ЗАЯВКА ОТПРАВЛЕНА</span>
 
           <h2>Ожидайте подтверждения</h2>
@@ -82,8 +82,21 @@ async function handleRegister() {
             Перейти ко входу
           </RouterLink>
         </div>
+      </div>
 
-        <template v-else>
+      <template v-else>
+        <div class="register-heading">
+          <span class="register-eyebrow">КОРПОРАТИВНЫЙ ПОРТАЛ</span>
+
+          <h1>Создание аккаунта</h1>
+
+          <p>
+            Заполните данные, чтобы получить доступ
+            к рабочему пространству компании.
+          </p>
+        </div>
+
+        <div class="register-card">
         <div class="register-card__heading">
           <h2>Личные данные</h2>
 
@@ -289,8 +302,12 @@ async function handleRegister() {
             </p>
           </div>
         </form>
-        </template>
-      </div>
+        </div>
+
+        <p class="register-note">
+          Поля, отмеченные <b>*</b>, обязательны для заполнения.
+        </p>
+      </template>
     </div>
   </section>
 </template>
