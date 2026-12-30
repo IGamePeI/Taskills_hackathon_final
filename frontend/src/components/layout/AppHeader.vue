@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch, ref } from 'vue'
+import { computed, onBeforeUnmount, watch, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { authStore } from '@/stores/auth'
 
@@ -12,13 +12,21 @@ const menuOpen = ref(false)
 const isAuthenticated = authStore.isAuthenticated
 const isLoading = authStore.isLoading
 
-const navigation = [
-  { label: 'Главная', to: '/' },
-  { label: 'Сотрудники', to: '/employees' },
-  { label: 'График отпусков', to: '/vacations' },
-  { label: 'Документы', to: '/documents' },
-  { label: 'Справка', to: '/wiki' },
-]
+const navigation = computed(() => {
+  const items = [
+    { label: 'Главная', to: '/' },
+    { label: 'Сотрудники', to: '/employees' },
+    { label: 'График отпусков', to: '/vacations' },
+    { label: 'Документы', to: '/documents' },
+    { label: 'Справка', to: '/wiki' },
+  ]
+
+  if (authStore.user.value?.role === 'admin') {
+    items.push({ label: 'Заявки', to: '/admin/requests' })
+  }
+
+  return items
+})
 
 function closeMenu() {
   menuOpen.value = false
@@ -37,8 +45,8 @@ async function handleLogout() {
   } catch (error) {
     console.error('Не удалось выполнить запрос выхода:', error)
   } finally {
-    // если пользователь находился в профиле, возвращаем его на главную
-    if (route.path === '/profile') {
+    // если пользователь находился в личном кабинете или админ-разделе, возвращаем его на главную
+    if (['/profile', '/admin/requests'].includes(route.path)) {
       await router.push('/')
     }
   }

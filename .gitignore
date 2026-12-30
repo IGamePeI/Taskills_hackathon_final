@@ -6,3 +6,12 @@ __pycache__/
 uv.lock
 .venv
 backend/.env
+
+# opencode and local agent files
+.agents/
+.opencode/
+.ponytail-temp/
+AGENTS.md
+CHANGELOG.md
+TECH_DEBT.md
+skills-lock.json

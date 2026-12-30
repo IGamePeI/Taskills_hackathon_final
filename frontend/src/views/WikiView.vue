@@ -192,7 +192,7 @@ onUnmounted(() => {
       <h2>Не удалось загрузить материалы</h2>
       <p>{{ errorMessage }}</p>
 
-      <button type="button" @click="loadArticles()">
+      <button type="button" @click="loadArticles(allArticles.length === 0)">
         Повторить загрузку
       </button>
     </div>

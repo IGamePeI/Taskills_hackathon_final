@@ -13,7 +13,7 @@ const isAuthPage = computed(() =>
 
 // проверяем авторизацию при запуске приложения
 onMounted(() => {
-  authStore.fetchCurrentUser()
+  authStore.ensureInitialized()
 })
 </script>
 

@@ -13,28 +13,6 @@
   margin: 0 auto;
 }
 
-.register-heading {
-  margin-bottom: var(--space-8);
-  text-align: center;
-
-  h1 {
-    margin: var(--space-3) 0;
-    color: var(--color-forest);
-    font-size: clamp(30px, 4vw, 40px);
-    font-weight: 750;
-    letter-spacing: -0.055em;
-    line-height: 1.15;
-  }
-
-  > p {
-    max-width: 480px;
-    margin: 0 auto;
-    color: var(--color-ink-soft);
-    font-size: 14px;
-    line-height: 1.7;
-  }
-}
-
 .register-eyebrow {
   display: inline-block;
   color: var(--color-green-hover);
@@ -179,6 +157,49 @@
   line-height: 1.5;
 }
 
+.register-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+
+  h2 {
+    margin: var(--space-3) 0 var(--space-4);
+    color: var(--color-forest);
+    font-size: 24px;
+    font-weight: 750;
+    letter-spacing: -0.045em;
+  }
+
+  p {
+    max-width: 480px;
+    margin: 0;
+    color: var(--color-ink-soft);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+}
+
+.register-success__link {
+  display: inline-flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-8);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--color-forest);
+  color: var(--color-surface);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 180ms ease;
+
+  &:hover {
+    background: var(--color-forest-deep);
+  }
+}
+
 .register-form__actions {
   display: flex;
   flex-direction: column;
@@ -239,17 +260,6 @@
   }
 }
 
-.register-note {
-  margin: var(--space-5) 0 0;
-  color: var(--color-muted);
-  font-size: 11px;
-  text-align: center;
-
-  b {
-    color: var(--color-green-hover);
-  }
-}
-
 // планшеты
 @media (max-width: $tablet) {
   .register-page {
@@ -265,18 +275,6 @@
 @media (max-width: $mobile) {
   .register-page {
     padding: var(--space-8) var(--space-4) var(--space-10);
-  }
-
-  .register-heading {
-    margin-bottom: var(--space-6);
-
-    h1 {
-      font-size: 32px;
-    }
-
-    > p {
-      font-size: 13px;
-    }
   }
 
   .register-card {
@@ -298,10 +296,6 @@
 @media (max-width: $small-mobile) {
   .register-page {
     padding: var(--space-6) var(--space-3) var(--space-8);
-  }
-
-  .register-heading h1 {
-    font-size: 28px;
   }
 
   .register-card {

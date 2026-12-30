@@ -9,7 +9,6 @@ export interface RegisterData {
   phone_number: string
   password: string
   position: string
-  role: UserRole
   subdivision: string
   birth_date?: string | null
 }
@@ -32,6 +31,8 @@ export interface AuthUser {
   role: UserRole
   subdivision: string
   birth_date?: string | null
+  avatar_key?: string | null
+  is_approved: boolean
   created_at: string
   updated_at: string
 }

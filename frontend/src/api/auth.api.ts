@@ -73,7 +73,47 @@ export const authApi = {
   // выполняем выход из аккаунта
   async logout(): Promise<void> {
     const response = await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await getErrorMessage(response))
+    }
+  },
+
+  // получаем список заявок на регистрацию
+  async getPendingUsers(): Promise<AuthUser[]> {
+    const response = await fetch(`${API_URL}/users/pending`, {
       method: 'GET',
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await getErrorMessage(response))
+    }
+
+    return response.json() as Promise<AuthUser[]>
+  },
+
+  // подтверждаем заявку пользователя
+  async approveUser(id: number): Promise<AuthUser> {
+    const response = await fetch(`${API_URL}/users/${id}/approve`, {
+      method: 'PATCH',
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error(await getErrorMessage(response))
+    }
+
+    return response.json() as Promise<AuthUser>
+  },
+
+  // отклоняем заявку, удаляя неподтверждённого пользователя
+  async deleteUser(id: number): Promise<void> {
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      method: 'DELETE',
       credentials: 'include',
     })
 

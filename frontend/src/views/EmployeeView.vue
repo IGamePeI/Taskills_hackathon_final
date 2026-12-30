@@ -191,17 +191,25 @@ watch(() => route.params.id, loadEmployee, { immediate: true })
           <div class="employee-card__fields">
             <div class="employee-field">
               <span class="employee-field__label">Email</span>
-              <strong v-if="employee?.email" :href="`mailto:${employee.email}`">
+              <a
+                v-if="employee?.email"
+                class="employee-field__link"
+                :href="`mailto:${employee.email}`"
+              >
                 {{ employee.email }}
-              </strong>
+              </a>
               <strong v-else>Не указан</strong>
             </div>
 
             <div class="employee-field">
               <span class="employee-field__label">Телефон</span>
-              <strong v-if="employee?.phone_number" :href="`tel:${employee.phone_number}`">
+              <a
+                v-if="employee?.phone_number"
+                class="employee-field__link"
+                :href="`tel:${employee.phone_number}`"
+              >
                 {{ employee.phone_number }}
-              </strong>
+              </a>
               <strong v-else>Не указан</strong>
             </div>
           </div>

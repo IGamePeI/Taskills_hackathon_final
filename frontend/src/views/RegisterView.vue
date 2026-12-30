@@ -19,6 +19,7 @@ const confirmPassword = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+const registrationSubmitted = ref(false)
 
 // регистрируем нового пользователя
 async function handleRegister() {
@@ -32,7 +33,7 @@ async function handleRegister() {
   isSubmitting.value = true
 
   try {
-    await authStore.register({
+    const createdUser = await authStore.register({
       name: name.value.trim(),
       last_name: lastName.value.trim(),
       patronymic: patronymic.value.trim(),
@@ -41,11 +42,16 @@ async function handleRegister() {
       password: password.value,
       position: position.value.trim(),
       subdivision: subdivision.value.trim(),
-      role: 'worker',
       birth_date: birthDate.value || null,
     })
 
-    await router.push({ name: 'profile' })
+    // первый пользователь сразу получает роль администратора и входит в систему
+    if (createdUser.is_approved) {
+      await router.push({ name: 'profile' })
+      return
+    }
+
+    registrationSubmitted.value = true
   } catch (error) {
     errorMessage.value =
       error instanceof Error
@@ -60,20 +66,24 @@ async function handleRegister() {
 <template>
   <section class="register-page">
     <div class="register-container">
-      <div class="register-heading">
-        <span class="register-eyebrow">
-          КОРПОРАТИВНЫЙ ПОРТАЛ
-        </span>
-
-        <h1>Создание аккаунта</h1>
-
-        <p>
-          Заполните данные, чтобы получить доступ
-          к рабочему пространству компании.
-        </p>
-      </div>
-
       <div class="register-card">
+        <div v-if="registrationSubmitted" class="register-success" role="status">
+          <span class="register-eyebrow">ЗАЯВКА ОТПРАВЛЕНА</span>
+
+          <h2>Ожидайте подтверждения</h2>
+
+          <p>
+            Аккаунт создан. Администратор проверит заявку и откроет
+            доступ к порталу. После этого вы сможете войти со своим
+            номером телефона и паролем.
+          </p>
+
+          <RouterLink class="register-success__link" to="/login">
+            Перейти ко входу
+          </RouterLink>
+        </div>
+
+        <template v-else>
         <div class="register-card__heading">
           <h2>Личные данные</h2>
 
@@ -279,11 +289,8 @@ async function handleRegister() {
             </p>
           </div>
         </form>
+        </template>
       </div>
-
-      <p class="register-note">
-        Поля, отмеченные <b>*</b>, обязательны для заполнения.
-      </p>
     </div>
   </section>
 </template>

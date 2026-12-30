@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { authStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 
 const phoneNumber = ref('')
 const password = ref('')
@@ -23,7 +24,16 @@ async function handleLogin() {
       password: password.value,
     })
 
-    await router.push({ name: 'profile' })
+    // возвращаем пользователя на страницу, с которой его перенаправили на вход
+    const redirect = route.query.redirect
+    const target =
+      typeof redirect === 'string' &&
+      redirect.startsWith('/') &&
+      !redirect.startsWith('//')
+        ? redirect
+        : { name: 'profile' }
+
+    await router.push(target)
   } catch (error) {
     errorMessage.value =
       error instanceof Error

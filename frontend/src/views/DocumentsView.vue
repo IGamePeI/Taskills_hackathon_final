@@ -18,12 +18,7 @@ let searchTimer: number | undefined
 let currentController: AbortController | null = null
 let detailRequestId = 0
 
-// получаем список категорий из загруженных документов
-const categories = computed(() => {
-  return [...new Set(documents.value.map((document) => document.category))]
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b, 'ru'))
-})
+const categories = ref<string[]>([])
 
 // определяем, можно ли показать файл прямо в браузере
 const isPreviewable = computed(() => {
@@ -43,13 +38,22 @@ async function loadDocuments() {
   errorMessage.value = ''
 
   try {
-    documents.value = await documentsApi.getDocuments(
+    const result = await documentsApi.getDocuments(
       {
         search: searchQuery.value.trim(),
         category: selectedCategory.value,
       },
       controller.signal,
     )
+
+    documents.value = result
+
+    // список категорий сохраняем по полной выборке без фильтров
+    if (!searchQuery.value.trim() && !selectedCategory.value) {
+      categories.value = [...new Set(result.map((document) => document.category))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'ru'))
+    }
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       return

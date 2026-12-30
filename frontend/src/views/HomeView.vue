@@ -30,7 +30,7 @@ const shortcuts = [
     number: '04',
     title: 'Справочная информация',
     description: 'Ответы на вопросы и внутренние правила.',
-    to: '/reference',
+    to: '/wiki',
     action: 'Открыть справку',
     icon: 'info',
   },
