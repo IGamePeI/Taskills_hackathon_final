@@ -1,212 +1,199 @@
 #!/bin/sh
 set -eu
 
-BASE_URL="${API_URL:-http://backend:8090/v1}"
-COOKIE_JAR="/tmp/cookies.txt"
-TMP_DIR="/tmp/seed_files"
-
-mkdir -p "$TMP_DIR"
-rm -f "$COOKIE_JAR"
-
+BASE_URL="${BASE_URL:-http://backend:8090/v1}"
 ADMIN_PHONE="79990000001"
-ADMIN_PASS="AdminPass123!"
+ADMIN_PASS="Admin12345"
+COOKIE_FILE=$(mktemp)
+TMP_DIR=$(mktemp -d)
 
-# 1. Создание администратора и авторизация
-HTTP_CODE=$(curl -s -o /tmp/admin_res.json -w "%{http_code}" -X POST "$BASE_URL/users/" \
+cleanup() {
+  rm -f "$COOKIE_FILE"
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+echo "seed start"
+
+LOGIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{
-    \"name\": \"Алексей\",
-    \"last_name\": \"Смирнов\",
-    \"patronymic\": \"Сергеевич\",
-    \"email\": \"admin@company.ru\",
-    \"phone_number\": \"$ADMIN_PHONE\",
-    \"password\": \"$ADMIN_PASS\",
-    \"position\": \"Руководитель портала\",
-    \"role\": \"admin\",
-    \"subdivision\": \"Администрация\",
-    \"birth_date\": \"1988-05-15\"
-  }")
+  -d '{"phone_number": "'"$ADMIN_PHONE"'", "password": "'"$ADMIN_PASS"'"}')
 
-if [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "403" ] && [ "$HTTP_CODE" != "400" ]; then
-  cat /tmp/admin_res.json >&2
-  exit 1
+if [ "$LOGIN_STATUS" = "200" ]; then
+  echo "database already seeded"
+  echo "admin login: $ADMIN_PHONE"
+  echo "admin password: $ADMIN_PASS"
+  exit 0
 fi
 
-sleep 0.5
-
-LOGIN_CODE=$(curl -s -o /tmp/login_res.json -w "%{http_code}" -c "$COOKIE_JAR" -X POST "$BASE_URL/auth/login" \
+curl -fsS -X POST "$BASE_URL/users/" \
   -H "Content-Type: application/json" \
-  -d "{\"phone_number\": \"$ADMIN_PHONE\", \"password\": \"$ADMIN_PASS\"}")
+  -d '{
+    "name": "Александр",
+    "last_name": "Смирнов",
+    "patronymic": "Викторович",
+    "email": "admin@corp-portal.ru",
+    "phone_number": "'"$ADMIN_PHONE"'",
+    "password": "'"$ADMIN_PASS"'",
+    "position": "Руководитель ИТ-департамента",
+    "role": "admin",
+    "subdivision": "Разработка",
+    "birth_date": "1988-05-14"
+  }' > /dev/null
+sleep 0.3
 
-if [ "$LOGIN_CODE" != "200" ]; then
-  cat /tmp/login_res.json >&2
-  exit 1
-fi
+curl -fsS -c "$COOKIE_FILE" -X POST "$BASE_URL/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"phone_number": "'"$ADMIN_PHONE"'", "password": "'"$ADMIN_PASS"'"}' > /dev/null
+sleep 0.3
 
-# 2. Создание сотрудников (4 подразделения)
-create_user() {
-  curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$BASE_URL/users/" \
+BDAY_1="1994-$(date -d "+2 days" +%m-%d)"
+BDAY_2="1991-$(date -d "+6 days" +%m-%d)"
+BDAY_3="1996-$(date -d "+11 days" +%m-%d)"
+
+create_worker() {
+  sleep 0.3
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/users/" \
     -H "Content-Type: application/json" \
-    -d "{
-      \"name\": \"$1\",
-      \"last_name\": \"$2\",
-      \"patronymic\": \"$3\",
-      \"email\": \"$4\",
-      \"phone_number\": \"$5\",
-      \"password\": \"WorkerPass123!\",
-      \"position\": \"$6\",
-      \"role\": \"worker\",
-      \"subdivision\": \"$7\",
-      \"birth_date\": \"$8\"
-    }"
-  sleep 0.25
+    -d "$1" | jq -r '.id'
 }
 
-NOW_TS=$(date +%s)
-BDAY_1=$(date -d "@$((NOW_TS + 172800))" +"1994-%m-%d" 2>/dev/null || echo "1994-12-30")
-BDAY_2=$(date -d "@$((NOW_TS + 604800))" +"1992-%m-%d" 2>/dev/null || echo "1992-01-04")
-BDAY_3=$(date -d "@$((NOW_TS + 1036800))" +"1997-%m-%d" 2>/dev/null || echo "1997-01-09")
+U_DEV1=$(create_worker '{
+  "name": "Елена", "last_name": "Соколова", "patronymic": "Андреевна",
+  "email": "sokolova@corp-portal.ru", "phone_number": "79990000002", "password": "User12345",
+  "position": "Senior Backend-разработчик", "role": "worker", "subdivision": "Разработка",
+  "birth_date": "'"$BDAY_1"'"
+}')
 
-# Отдел разработки
-create_user "Иван" "Петров" "Александрович" "i.petrov@company.ru" "79990000002" "Team Lead" "Отдел разработки" "$BDAY_1"
-create_user "Мария" "Соколова" "Дмитриевна" "m.sokolova@company.ru" "79990000003" "Senior Backend-разработчик" "Отдел разработки" "1996-09-12"
-create_user "Артём" "Морозов" "Викторович" "a.morozov@company.ru" "79990000004" "Frontend-разработчик" "Отдел разработки" "1995-04-19"
-create_user "Ольга" "Новикова" "Андреевна" "o.novikova@company.ru" "79990000005" "QA-инженер" "Отдел разработки" "$BDAY_2"
+U_DEV2=$(create_worker '{
+  "name": "Дмитрий", "last_name": "Козлов", "patronymic": "Сергеевич",
+  "email": "kozlov@corp-portal.ru", "phone_number": "79990000003", "password": "User12345",
+  "position": "Frontend-разработчик", "role": "worker", "subdivision": "Разработка",
+  "birth_date": "1995-09-22"
+}')
 
-# Отдел кадров
-create_user "Елена" "Кузнецова" "Игоревна" "e.kuznetsova@company.ru" "79990000006" "Руководитель HR" "Отдел кадров" "1991-03-24"
-create_user "Дмитрий" "Волков" "Олегович" "d.volkov@company.ru" "79990000007" "Специалист по кадрам" "Отдел кадров" "1993-11-08"
+U_HR1=$(create_worker '{
+  "name": "Мария", "last_name": "Волкова", "patronymic": "Игоревна",
+  "email": "volkova@corp-portal.ru", "phone_number": "79990000004", "password": "User12345",
+  "position": "HR-бизнес-партнёр", "role": "worker", "subdivision": "HR и кадры",
+  "birth_date": "'"$BDAY_2"'"
+}')
 
-# Отдел маркетинга
-create_user "Анна" "Лебедева" "Сергеевна" "a.lebedeva@company.ru" "79990000008" "Маркетолог" "Отдел маркетинга" "$BDAY_3"
-create_user "Максим" "Козлов" "Павлович" "m.kozlov@company.ru" "79990000009" "Контент-менеджер" "Отдел маркетинга" "1998-07-02"
+U_HR2=$(create_worker '{
+  "name": "Ольга", "last_name": "Морозова", "patronymic": "Павловна",
+  "email": "morozova@corp-portal.ru", "phone_number": "79990000005", "password": "User12345",
+  "position": "Специалист по подбору персонала", "role": "worker", "subdivision": "HR и кадры",
+  "birth_date": "1993-02-18"
+}')
 
-# Бухгалтерия
-create_user "Татьяна" "Павлова" "Николаевна" "t.pavlova@company.ru" "79990000010" "Главный бухгалтер" "Бухгалтерия" "1985-08-30"
-create_user "Наталья" "Семёнова" "Владимировна" "n.semenova@company.ru" "79990000011" "Бухгалтер" "Бухгалтерия" "1990-02-14"
+U_MKT1=$(create_worker '{
+  "name": "Артём", "last_name": "Лебедев", "patronymic": "Николаевич",
+  "email": "lebedev@corp-portal.ru", "phone_number": "79990000006", "password": "User12345",
+  "position": "Руководитель отдела маркетинга", "role": "worker", "subdivision": "Маркетинг",
+  "birth_date": "'"$BDAY_3"'"
+}')
 
-USERS_JSON=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/users/")
-get_uid() {
-  echo "$USERS_JSON" | jq -r ".[] | select(.last_name==\"$1\") | .id"
-}
+U_MKT2=$(create_worker '{
+  "name": "Анна", "last_name": "Новикова", "patronymic": "Дмитриевна",
+  "email": "novikova@corp-portal.ru", "phone_number": "79990000007", "password": "User12345",
+  "position": "Контент-менеджер", "role": "worker", "subdivision": "Маркетинг",
+  "birth_date": "1997-11-03"
+}')
 
-PETROV_ID=$(get_uid "Петров")
-SOKOLOVA_ID=$(get_uid "Соколова")
-MOROZOV_ID=$(get_uid "Морозов")
-NOVIKOVA_ID=$(get_uid "Новикова")
-KUZNETSOVA_ID=$(get_uid "Кузнецова")
-VOLKOV_ID=$(get_uid "Волков")
-LEBEDEVA_ID=$(get_uid "Лебедева")
-KOZLOV_ID=$(get_uid "Козлов")
-PAVLOVA_ID=$(get_uid "Павлова")
-SEMENOVA_ID=$(get_uid "Семёнова")
+for i in 1 2 3; do
+  sleep 0.3
+  case $i in
+    1) NAME="Иван"; LAST="Петров"; PAT="Олегович"; MAIL="petrov.new@corp-portal.ru"; PHONE="79990000011"; POS="QA-инженер"; SUB="Разработка" ;;
+    2) NAME="Светлана"; LAST="Кузнецова"; PAT="Алексеевна"; MAIL="kuznetsova.new@corp-portal.ru"; PHONE="79990000012"; POS="Бухгалтер"; SUB="Финансы" ;;
+    3) NAME="Максим"; LAST="Попов"; PAT="Евгеньевич"; MAIL="popov.new@corp-portal.ru"; PHONE="79990000013"; POS="Системный аналитик"; SUB="Разработка" ;;
+  esac
 
-# 3. Создание статей базы знаний
-EXISTING_ARTICLES=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/articles/" | jq 'length')
+  curl -fsS -X POST "$BASE_URL/users/" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "name": "'"$NAME"'", "last_name": "'"$LAST"'", "patronymic": "'"$PAT"'",
+      "email": "'"$MAIL"'", "phone_number": "'"$PHONE"'", "password": "User12345",
+      "position": "'"$POS"'", "role": "worker", "subdivision": "'"$SUB"'"
+    }' > /dev/null
+done
 
 create_article() {
-  curl -s -b "$COOKIE_JAR" -X POST "$BASE_URL/articles/" \
+  sleep 0.3
+  PAYLOAD=$(jq -n --arg cat "$1" --arg title "$2" --arg content "$3" \
+    '{category: $cat, title: $title, content: $content}')
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/articles/" \
     -H "Content-Type: application/json" \
-    -d "{\"category\": \"$1\", \"title\": \"$2\", \"content\": \"$3\"}" | jq -r '.id'
-  sleep 0.25
+    -d "$PAYLOAD" | jq -r '.id'
 }
 
-if [ "$EXISTING_ARTICLES" -eq 0 ]; then
-  ART1_ID=$(create_article "Онбординг" "Добро пожаловать в компанию: первые шаги" "Базовая инструкция для новых сотрудников: получение пропуска, настройка почты и Slack.")
-  curl -s -o /dev/null -b "$COOKIE_JAR" -X PATCH "$BASE_URL/articles/$ART1_ID" \
-    -H "Content-Type: application/json" \
-    -d '{"content": "Базовая инструкция для новых сотрудников: получение пропуска, настройка корпоративной почты, подключение к VPN и встреча с наставником."}'
-  sleep 0.25
+ART_1=$(create_article "Онбординг" "Добро пожаловать в компанию: чек-лист первой недели" "В первый рабочий день получите пропуск на ресепшене, настройте корпоративную почту и подключитесь к рабочим чатам. Встреча с наставником запланирована в календаре.")
+ART_2=$(create_article "ИТ и безопасность" "Инструкция по настройке корпоративного VPN" "1. Скачайте клиент WireGuard.\n2. Запросите конфигурационный файл у ИТ-отдела.\n3. Включите двухфакторную аутентификацию в личном кабинете.")
+ART_3=$(create_article "HR и льготы" "Как оформить полис ДМС и компенсацию спорта" "Полис ДМС оформляется автоматически после прохождения испытательного срока (3 месяца). Для компенсации фитнеса приложите чек в заявке до 25 числа текущего месяца.")
+ART_4=$(create_article "Регламенты" "Правила оформления отпусков и назначения заместителей" "Заявка на ежегодный оплачиваемый отпуск подаётся не позднее чем за 14 календарных дней. Обязательно выберите заместителя из вашего подразделения, у которого нет пересечений по датам.")
+ART_5=$(create_article "Офис" "График работы офиса, переговорные и парковка" "Офис открыт с 08:00 до 21:00 по будням. Бронирование переговорных комнат осуществляется через корпоративный календарь минимум за 30 минут до встречи.")
+ART_6=$(create_article "Разработка" "Стандарты Code Review и релизный цикл" "Все изменения проходят через Pull Request с обязательным ревью минимум от одного коллеги из команды. Релизы в продакшн проводятся по вторникам и четвергам до 16:00.")
 
-  ART2_ID=$(create_article "IT и безопасность" "Регламент информационной безопасности" "Требования к парольной политике, использованию 2FA и работе с конфиденциальными данными.")
-  ART3_ID=$(create_article "IT и безопасность" "Настройка корпоративного VPN и доступа к серверам" "Пошаговое руководство по установке WireGuard и получению SSH-ключей для доступа к тестовым стендам.")
-  ART4_ID=$(create_article "HR и отпуска" "Правила оформления ежегодного отпуска" "Заявка подаётся за 14 календарных дней до начала отпуска с обязательным выбором заместителя из вашего отдела.")
-  ART5_ID=$(create_article "HR и отпуска" "Компенсация ДМС и спортивных абонементов" "Порядок подключения полиса ДМС после испытательного срока и возмещения расходов на фитнес.")
-  ART6_ID=$(create_article "Офис и регламенты" "Бронирование переговорных комнат и работа офиса" "Правила пользования переговорными, график работы кухни и порядок заказа канцелярии.")
-else
-  ART1_ID=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/articles/" | jq -r '.[0].id')
-  ART2_ID=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/articles/" | jq -r '.[1].id // empty')
-fi
+sleep 0.3
+curl -fsS -b "$COOKIE_FILE" -X PATCH "$BASE_URL/articles/$ART_1" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Обновлено: В первый рабочий день получите пропуск на ресепшене, настройте корпоративную почту, VPN и подключитесь к рабочим чатам. Встреча с наставником запланирована в календаре."}' > /dev/null
 
-# 4. Загрузка документов в S3 и БД
-EXISTING_DOCS=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/docs/" | jq 'length')
+upload_doc() {
+  sleep 0.3
+  FILEPATH="$TMP_DIR/$4"
+  printf "%b" "$6" > "$FILEPATH"
 
-if [ "$EXISTING_DOCS" -eq 0 ]; then
-  printf "Шаблон заявления на ежегодный оплачиваемый отпуск.\n\nГенеральному директору ООО «Компания»\nОт сотрудника: _______________________\n" > "$TMP_DIR/vacation_template.txt"
-  printf "Заявление на отпуск без сохранения заработной платы.\n\nПрошу предоставить отпуск без сохранения ЗП на ___ календарных дней.\n" > "$TMP_DIR/unpaid_leave.txt"
-  printf "ID;Показатель;Норма\n1;Рабочий день;09:00 - 18:00\n2;Обеденный перерыв;13:00 - 14:00\n" > "$TMP_DIR/schedule.csv"
-  printf "Должность;Оклад_мин;Оклад_макс\nJunior;120000;160000\nMiddle;180000;250000\nSenior;260000;360000\n" > "$TMP_DIR/grades.csv"
-  printf "Инструкция по эвакуации и пожарной безопасности в офисе.\n1. Сохраняйте спокойствие.\n2. Следуйте к запасному выходу.\n" > "$TMP_DIR/fire_safety.txt"
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/docs/" \
+    -F "title=$1" \
+    -F "category=$2" \
+    -F "description=$3" \
+    -F "file=@$FILEPATH;type=$5" | jq -r '.id'
+}
 
-  upload_doc() {
-    curl -s -b "$COOKIE_JAR" -X POST "$BASE_URL/docs/" \
-      -F "title=$1" \
-      -F "category=$2" \
-      -F "description=$3" \
-      -F "file=@$4;type=$5" | jq -r '.id'
-    sleep 0.35
-  }
+DOC_1=$(upload_doc "Правила внутреннего трудового распорядка" "Кадровые документы" "Актуальная редакция ПВТР на текущий год" "pvtr_2026.txt" "text/plain" "ПРАВИЛА ВНУТРЕННЕГО ТРУДОВОГО РАСПОРЯДКА\n1. Общие положения.\n2. Режим рабочего времени: с 10:00 до 19:00.")
+DOC_2=$(upload_doc "Шаблон заявления на ежегодный отпуск" "Шаблоны заявлений" "Бланк для заполнения при уходе в оплачиваемый отпуск" "vacation_template.txt" "text/plain" "Генеральному директору ООО Корпоративный Портал\nОт: ____________________\nЗАЯВЛЕНИЕ\nПрошу предоставить ежегодный оплачиваемый отпуск...")
+DOC_3=$(upload_doc "Справочник внутренних добавочных номеров" "Справочники" "Таблица экстренных и дежурных контактов офиса" "internal_phones.csv" "text/csv" "Отдел;Контакт;Добавочный\nРесепшн;Дежурный администратор;101\nИТ-поддержка;Хелпдеск;202\nБухгалтерия;Расчётный отдел;303")
+DOC_4=$(upload_doc "Регламент информационной безопасности" "Безопасность" "Требования к парольной политике и работе с конфиденциальными данными" "security_policy.txt" "text/plain" "РЕГЛАМЕНТ ИБ\n1. Запрещается передавать учётные данные третьим лицам.\n2. Блокировка экрана при уходе с рабочего места обязательна.")
+DOC_5=$(upload_doc "Положение о командировках и суточных" "Финансы" "Лимиты на проживание, билеты и порядок сдачи авансового отчёта" "business_trips.txt" "text/plain" "ПОЛОЖЕНИЕ О КОМАНДИРОВКАХ\nСуточные по РФ составляют 1500 руб./день. Авансовый отчёт сдаётся в течение 3 рабочих дней.")
+DOC_6=$(upload_doc "Брендбук и гайдлайн по оформлению презентаций" "Маркетинг" "Фирменные цвета, шрифты и правила использования логотипа" "brandbook_summary.txt" "text/plain" "ФИРМЕННЫЙ СТИЛЬ\nОсновной цвет: #1E40AF\nАкцентный цвет: #10B981\nОсновной шрифт: Inter")
 
-  DOC1_ID=$(upload_doc "Шаблон заявления на отпуск" "Кадровые шаблоны" "Бланк на ежегодный оплачиваемый отпуск" "$TMP_DIR/vacation_template.txt" "text/plain")
-  DOC2_ID=$(upload_doc "Шаблон заявления на отгул (без ЗП)" "Кадровые шаблоны" "Бланк на отпуск за свой счёт" "$TMP_DIR/unpaid_leave.txt" "text/plain")
-  DOC3_ID=$(upload_doc "График работы офиса" "Регламенты" "Внутренний распорядок и часы работы" "$TMP_DIR/schedule.csv" "text/csv")
-  DOC4_ID=$(upload_doc "Матрица грейдов разработки" "HR и развитие" "Требования и вилки по грейдам" "$TMP_DIR/grades.csv" "text/csv")
-  DOC5_ID=$(upload_doc "Инструкция по пожарной безопасности" "Охрана труда" "Обязательный инструктаж для всех сотрудников" "$TMP_DIR/fire_safety.txt" "text/plain")
-else
-  DOC1_ID=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/docs/" | jq -r '.[0].id')
-  DOC2_ID=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/docs/" | jq -r '.[1].id // empty')
-fi
+create_vacation() {
+  sleep 0.3
+  D_START=$(date -d "$3 days" +%Y-%m-%d)
+  D_END=$(date -d "$4 days" +%Y-%m-%d)
 
-# 5. Создание отпусков (активный сейчас, будущие approved, planned и rejected)
-EXISTING_VACS=$(curl -s -b "$COOKIE_JAR" "$BASE_URL/vacations/" | jq 'length')
-
-create_vac() {
-  curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$BASE_URL/vacations/" \
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/vacations/" \
     -H "Content-Type: application/json" \
     -d "{
       \"user_id\": $1,
       \"deputy_user_id\": $2,
-      \"start_date\": \"$3\",
-      \"end_date\": \"$4\",
+      \"start_date\": \"$D_START\",
+      \"end_date\": \"$D_END\",
       \"status\": \"$5\"
-    }"
-  sleep 0.25
+    }" > /dev/null
 }
 
-if [ "$EXISTING_VACS" -eq 0 ] && [ -n "$PETROV_ID" ] && [ -n "$SOKOLOVA_ID" ]; then
-  TODAY=$(date +"%Y-%m-%d")
-  PLUS_5D=$(date -d "@$((NOW_TS + 432000))" +"%Y-%m-%d" 2>/dev/null || echo "2027-01-05")
+create_vacation "$U_DEV1" "$U_DEV2" "-2" "+5" "approved"
+create_vacation "$U_DEV2" "$U_DEV1" "+15" "+28" "approved"
+create_vacation "$U_HR1" "$U_HR2" "+10" "+20" "planned"
+create_vacation "$U_HR2" "$U_HR1" "+30" "+40" "approved"
+create_vacation "$U_MKT1" "$U_MKT2" "+7" "+14" "planned"
+create_vacation "$U_MKT2" "null" "+45" "+52" "rejected"
 
-  # Активный отпуск прямо сейчас (для проверки /vacations/status/{id} -> on_vacation)
-  create_vac "$MOROZOV_ID" "$NOVIKOVA_ID" "$TODAY" "$PLUS_5D" "approved"
+for aid in "$ART_1" "$ART_2" "$ART_4"; do
+  sleep 0.2
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/favorites/toggle" \
+    -H "Content-Type: application/json" \
+    -d "{\"target_type\": \"article\", \"target_id\": $aid}" > /dev/null
+done
 
-  # Будущие утверждённые и запланированные отпуска
-  create_vac "$PETROV_ID" "$SOKOLOVA_ID" "2027-02-01" "2027-02-14" "approved"
-  create_vac "$SOKOLOVA_ID" "$PETROV_ID" "2027-03-10" "2027-03-24" "planned"
-  create_vac "$KUZNETSOVA_ID" "$VOLKOV_ID" "2027-04-05" "2027-04-18" "approved"
-  create_vac "$LEBEDEVA_ID" "$KOZLOV_ID" "2027-05-12" "2027-05-22" "planned"
-
-  # Отклонённый отпуск
-  create_vac "$PAVLOVA_ID" "$SEMENOVA_ID" "2027-06-01" "2027-06-10" "rejected"
-fi
-
-# 6. Избранное для администратора
-add_fav() {
-  if [ -n "${2:-}" ] && [ "$2" != "null" ]; then
-    curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$BASE_URL/favorites/toggle" \
-      -H "Content-Type: application/json" \
-      -d "{\"target_type\": \"$1\", \"target_id\": $2}"
-    sleep 0.2
-  fi
-}
-
-add_fav "article" "${ART1_ID:-}"
-add_fav "article" "${ART2_ID:-}"
-add_fav "document" "${DOC1_ID:-}"
-add_fav "document" "${DOC2_ID:-}"
-
-rm -rf "$TMP_DIR" "$COOKIE_JAR" /tmp/admin_res.json /tmp/login_res.json
+for did in "$DOC_1" "$DOC_3"; do
+  sleep 0.2
+  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/favorites/toggle" \
+    -H "Content-Type: application/json" \
+    -d "{\"target_type\": \"document\", \"target_id\": $did}" > /dev/null
+done
 
 echo "seed complete"
-echo "login: $ADMIN_PHONE"
-echo "password: $ADMIN_PASS"
+echo "admin login: $ADMIN_PHONE"
+echo "admin password: $ADMIN_PASS"

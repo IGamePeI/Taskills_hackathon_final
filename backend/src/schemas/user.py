@@ -14,6 +14,7 @@ def normalize_phone(value: str) -> str:
         raise ValueError("Некорректный формат номера телефона")
     return digits
 
+
 class UserCreate(BaseModel):
     name: str
     last_name: str
@@ -22,7 +23,7 @@ class UserCreate(BaseModel):
     phone_number: str
     password: str = Field(min_length=8, max_length=128)
     position: str
-    role: UserRole
+    role: UserRole = UserRole.WORKER
     subdivision: str
     birth_date: date | None = None
 
@@ -30,6 +31,7 @@ class UserCreate(BaseModel):
     @classmethod
     def validate_phone(cls, v: str) -> str:
         return normalize_phone(v)
+
 
 class UserUpdate(BaseModel):
     name: str | None = None
@@ -42,6 +44,7 @@ class UserUpdate(BaseModel):
     position: str | None = None
     subdivision: str | None = None
     birth_date: date | None = None
+    is_approved: bool | None = None
 
     @field_validator("phone_number")
     @classmethod
@@ -49,6 +52,7 @@ class UserUpdate(BaseModel):
         if v is None:
             return None
         return normalize_phone(v)
+
 
 class UserLogin(BaseModel):
     phone_number: str
@@ -58,6 +62,7 @@ class UserLogin(BaseModel):
     @classmethod
     def validate_phone(cls, v: str) -> str:
         return normalize_phone(v)
+
 
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -73,8 +78,10 @@ class UserOut(BaseModel):
     subdivision: str
     birth_date: date | None = None
     avatar_key: str | None = None
+    is_approved: bool
     created_at: datetime
     updated_at: datetime
+
 
 class UserShort(BaseModel):
     model_config = ConfigDict(from_attributes=True)

@@ -27,6 +27,7 @@ router = APIRouter(prefix="/v1/users", tags=["Users"])
 ALLOWED_AVATAR_TYPES: set[str] = {"image/jpeg", "image/png", "image/webp"}
 MAX_AVATAR_BYTES: int = 5 * 1024 * 1024
 
+
 @router.post("/", response_model=user_schema.UserOut, status_code=201)
 @limiter.limit("5/second")
 async def create_user(
@@ -36,23 +37,62 @@ async def create_user(
     current_user: Annotated[user_model.User | None, Depends(get_optional_current_user)],
 ) -> user_model.User:
     user_count = await db.scalar(select(func.count()).select_from(user_model.User))
-    if user_count and (current_user is None or current_user.role != UserRole.ADMIN):
-        raise HTTPException(
-            status_code=403,
-            detail="Для создания пользователей требуется роль администратора",
-        )
-    if not user_count and user.role != UserRole.ADMIN:
-        raise HTTPException(
-            status_code=403, detail="Первым пользователем должен быть администратор"
-        )
-    db_user: user_model.User | None = await user_crud.get_user_by_phone_number(
+
+    if not user_count:
+        user = user.model_copy(update={"role": UserRole.ADMIN})
+        is_approved = True
+    elif current_user is not None and current_user.role == UserRole.ADMIN:
+        is_approved = True
+    else:
+        user = user.model_copy(update={"role": UserRole.WORKER})
+        is_approved = False
+
+    existing_phone = await user_crud.get_user_by_phone_number(
         session=db, phone_number=user.phone_number
     )
-    if db_user:
+    if existing_phone:
         raise HTTPException(
             status_code=400, detail="Phone number already registered"
         )
-    return await user_crud.create_user(session=db, user=user)
+
+    existing_email = await user_crud.get_user_by_email(
+        session=db, email=user.email
+    )
+    if existing_email:
+        raise HTTPException(
+            status_code=400, detail="Email already registered"
+        )
+
+    return await user_crud.create_user(
+        session=db, user=user, is_approved=is_approved
+    )
+
+
+@router.get("/pending", response_model=list[user_schema.UserOut])
+@limiter.limit("10/second")
+async def list_pending_users(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+) -> Sequence[user_model.User]:
+    return await user_crud.get_pending_users(session=db)
+
+
+@router.patch("/{user_id}/approve", response_model=user_schema.UserOut)
+@limiter.limit("10/second")
+async def approve_user(
+    request: Request,
+    user_id: int,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+) -> user_model.User:
+    approved_user = await user_crud.approve_user(session=db, user_id=user_id)
+    if approved_user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    await redis.delete(f"user:{user_id}")
+    return approved_user
+
 
 @router.post("/me/avatar", response_model=user_schema.UserOut)
 @limiter.limit("5/minute")
@@ -88,6 +128,7 @@ async def upload_my_avatar(
     await redis.delete(f"user:{current_user.id}", f"avatar_url:{current_user.id}")
     return current_user
 
+
 @router.delete("/me/avatar", status_code=204)
 @limiter.limit("5/minute")
 async def delete_my_avatar(
@@ -103,6 +144,7 @@ async def delete_my_avatar(
         await db.flush()
         await s3_client.delete_file(old_key)
         await redis.delete(f"user:{current_user.id}", f"avatar_url:{current_user.id}")
+
 
 @router.get("/{user_id}/avatar")
 @limiter.limit("20/second")
@@ -127,6 +169,7 @@ async def get_user_avatar_url(
     await redis.setex(cache_key, 3000, url)
     return {"avatar_url": url}
 
+
 @router.get("/", response_model=list[user_schema.UserShort])
 @limiter.limit("5/second")
 async def list_users(
@@ -148,6 +191,7 @@ async def list_users(
         search=search,
     )
 
+
 @router.get("/birthdays", response_model=list[user_schema.UserShort])
 @limiter.limit("10/second")
 async def upcoming_birthdays(
@@ -158,6 +202,7 @@ async def upcoming_birthdays(
 ) -> Sequence[user_model.User]:
     return await user_crud.get_upcoming_birthdays(session=db, days=days)
 
+
 @router.get("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
 async def read_user(
@@ -167,8 +212,6 @@ async def read_user(
     redis: Annotated[Redis, Depends(get_redis)],
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> Any:
-    if current_user.role != UserRole.ADMIN and current_user.id != user_id:
-        raise HTTPException(status_code=403, detail="Недостаточно прав")
     cache_key: str = f"user:{user_id}"
     cached_user = await redis.get(cache_key)
     if cached_user:
@@ -185,6 +228,7 @@ async def read_user(
     ).model_dump(mode="json")
     await redis.setex(cache_key, 600, json.dumps(user_data))
     return db_user
+
 
 @router.patch("/{user_id}", response_model=user_schema.UserOut)
 @limiter.limit("5/second")
@@ -203,6 +247,7 @@ async def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     await redis.delete(f"user:{user_id}")
     return updated_user
+
 
 @router.delete("/{user_id}", status_code=204)
 @limiter.limit("5/second")

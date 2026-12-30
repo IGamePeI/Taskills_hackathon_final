@@ -31,6 +31,15 @@ async def get_user_by_phone_number(
     return result.scalar_one_or_none()
 
 
+async def get_user_by_email(
+    session: AsyncSession, email: str
+) -> user_model.User | None:
+    result: Result[tuple[user_model.User]] = await session.execute(
+        select(user_model.User).filter(user_model.User.email == email)
+    )
+    return result.scalar_one_or_none()
+
+
 async def get_users(
     session: AsyncSession,
     name: str | None = None,
@@ -39,8 +48,10 @@ async def get_users(
     phone_number: str | None = None,
     search: str | None = None,
 ) -> list[user_model.User]:
-    query: Select[tuple[user_model.User]] = select(user_model.User).order_by(
-        user_model.User.last_name.asc()
+    query: Select[tuple[user_model.User]] = (
+        select(user_model.User)
+        .filter(user_model.User.is_approved.is_(True))
+        .order_by(user_model.User.last_name.asc())
     )
 
     if subdivision:
@@ -67,6 +78,32 @@ async def get_users(
     return list(result.scalars().unique().all())
 
 
+async def get_pending_users(
+    session: AsyncSession,
+) -> list[user_model.User]:
+    result: Result[tuple[user_model.User]] = await session.execute(
+        select(user_model.User)
+        .filter(user_model.User.is_approved.is_(False))
+        .order_by(user_model.User.created_at.asc())
+    )
+    return list(result.scalars().all())
+
+
+async def approve_user(
+    session: AsyncSession, user_id: int
+) -> user_model.User | None:
+    db_user: user_model.User | None = await get_user(
+        session=session, user_id=user_id
+    )
+    if db_user:
+        db_user.is_approved = True
+        session.add(db_user)
+        await session.flush()
+        await session.refresh(db_user)
+        return db_user
+    return None
+
+
 async def get_upcoming_birthdays(
     session: AsyncSession, days: int = 14
 ) -> list[user_model.User]:
@@ -76,6 +113,7 @@ async def get_upcoming_birthdays(
 
     result: Result[tuple[user_model.User]] = await session.execute(
         select(user_model.User).filter(
+            user_model.User.is_approved.is_(True),
             user_model.User.birth_date.is_not(None),
             extract("month", user_model.User.birth_date).in_(months),
         )
@@ -107,7 +145,9 @@ async def get_upcoming_birthdays(
 
 
 async def create_user(
-    session: AsyncSession, user: user_schema.UserCreate
+    session: AsyncSession,
+    user: user_schema.UserCreate,
+    is_approved: bool = False,
 ) -> user_model.User:
     hashed_password: str = get_password_hash(user.password)
     db_user = user_model.User(
@@ -121,6 +161,7 @@ async def create_user(
         role=user.role,
         subdivision=user.subdivision,
         birth_date=user.birth_date,
+        is_approved=is_approved,
     )
     session.add(db_user)
     await session.flush()

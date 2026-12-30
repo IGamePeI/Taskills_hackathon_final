@@ -36,6 +36,13 @@ async def login(
             detail="Invalid phone number or password",
         )
 
+    if not db_user.is_approved:
+        AUTH_EVENTS.labels(status="not_approved").inc()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ваша заявка на регистрацию ещё не подтверждена администратором",
+        )
+
     access_token: str = security.create_access_token(
         uid=str(db_user.id), expiry=config.JWT_ACCESS_TOKEN_EXPIRES
     )
