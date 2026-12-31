@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from utils.enums import UserRole
+from utils.enums import Permission, UserRole
 
 
 def normalize_phone(value: str) -> str:
@@ -24,6 +24,7 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     position: str
     role: UserRole = UserRole.WORKER
+    permissions: list[Permission] | None = None
     subdivision: str
     birth_date: date | None = None
 
@@ -41,6 +42,7 @@ class UserUpdate(BaseModel):
     phone_number: str | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
     role: UserRole | None = None
+    permissions: list[Permission] | None = None
     position: str | None = None
     subdivision: str | None = None
     birth_date: date | None = None
@@ -75,6 +77,7 @@ class UserOut(BaseModel):
     phone_number: str
     position: str
     role: UserRole
+    permissions: list[str]
     subdivision: str
     birth_date: date | None = None
     avatar_key: str | None = None

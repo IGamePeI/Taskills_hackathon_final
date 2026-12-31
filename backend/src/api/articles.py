@@ -10,12 +10,14 @@ from database.db import get_db_session
 from models import article as article_model
 from models import user as user_model
 from schemas import article as article_schema
-from utils.auth import get_current_admin, get_current_user
+from utils.auth import get_current_user, require_permission
+from utils.enums import Permission
 from utils.metrics import BUSINESS_ACTIONS, CACHE_OPS
 from utils.modules.limiter import limiter
 from utils.modules.redis import get_redis
 
 router = APIRouter(prefix="/v1/articles", tags=["articles"])
+
 
 @router.post("/", response_model=article_schema.ArticleResponse, status_code=201)
 @limiter.limit("5/second")
@@ -31,6 +33,7 @@ async def create_article(
     BUSINESS_ACTIONS.labels(action="article_created").inc()
     return new_article
 
+
 @router.get("/", response_model=list[article_schema.ArticleResponse])
 @limiter.limit("5/second")
 async def list_articles(
@@ -43,6 +46,7 @@ async def list_articles(
     return await article_crud.get_articles(
         session=db, category=category, search=search
     )
+
 
 @router.get("/{article_id}", response_model=article_schema.ArticleResponse)
 @limiter.limit("5/second")
@@ -70,6 +74,7 @@ async def read_article(
     await redis.setex(cache_key, 600, json.dumps(article_data))
     return db_article
 
+
 @router.get(
     "/{article_id}/history",
     response_model=list[article_schema.ArticleHistoryResponse],
@@ -85,6 +90,7 @@ async def read_article_history(
         session=db, article_id=article_id
     )
 
+
 @router.post(
     "/{article_id}/history/{history_id}/restore",
     response_model=article_schema.ArticleResponse,
@@ -96,18 +102,19 @@ async def restore_article(
     history_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.ARTICLES_RESTORE))],
 ) -> article_model.Articles:
     restored = await article_crud.restore_article_version(
         session=db,
         article_id=article_id,
         history_id=history_id,
-        editor_id=admin.id,
+        editor_id=current_user.id,
     )
     if restored is None:
         raise HTTPException(status_code=404, detail="Article or history record not found")
     await redis.delete(f"article:{article_id}")
     return restored
+
 
 @router.patch("/{article_id}", response_model=article_schema.ArticleResponse)
 @limiter.limit("5/second")
@@ -132,6 +139,7 @@ async def update_article(
     await redis.delete(f"article:{article_id}")
     return updated_article
 
+
 @router.delete("/{article_id}", status_code=204)
 @limiter.limit("5/second")
 async def delete_article(
@@ -139,7 +147,7 @@ async def delete_article(
     article_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.ARTICLES_DELETE))],
 ) -> None:
     deleted: bool = await article_crud.delete_article(
         session=db, article_id=article_id

@@ -8,6 +8,7 @@ from sqlalchemy.sql.selectable import Select
 
 from models import user as user_model
 from schemas import user as user_schema
+from utils.enums import ALL_PERMISSIONS, DEFAULT_WORKER_PERMISSIONS, UserRole
 from utils.security import get_password_hash
 
 
@@ -150,6 +151,14 @@ async def create_user(
     is_approved: bool = False,
 ) -> user_model.User:
     hashed_password: str = get_password_hash(user.password)
+
+    if user.role == UserRole.ADMIN:
+        perms = list(ALL_PERMISSIONS)
+    elif user.permissions is not None:
+        perms = [p.value for p in user.permissions]
+    else:
+        perms = list(DEFAULT_WORKER_PERMISSIONS)
+
     db_user = user_model.User(
         name=user.name,
         last_name=user.last_name,
@@ -159,6 +168,7 @@ async def create_user(
         password=hashed_password,
         position=user.position,
         role=user.role,
+        permissions=perms,
         subdivision=user.subdivision,
         birth_date=user.birth_date,
         is_approved=is_approved,
@@ -181,8 +191,17 @@ async def update_user(
             if key == "password":
                 if value:
                     db_user.password = get_password_hash(value)
+            elif key == "permissions":
+                if value is not None:
+                    db_user.permissions = [
+                        p.value if hasattr(p, "value") else p for p in value
+                    ]
             else:
                 setattr(db_user, key, value)
+
+        if update_data.get("role") == UserRole.ADMIN and "permissions" not in update_data:
+            db_user.permissions = list(ALL_PERMISSIONS)
+
         session.add(db_user)
         await session.flush()
         await session.refresh(db_user)

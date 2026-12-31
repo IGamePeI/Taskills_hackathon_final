@@ -15,13 +15,14 @@ from models import user as user_model
 from models import vacation as vac_model
 from schemas import vacation as vac_schema
 from schemas.notification import NotificationEvent
-from utils.auth import get_current_admin, get_current_user
-from utils.enums import UserRole, VacationStatus
+from utils.auth import get_current_user, has_permission, require_permission
+from utils.enums import Permission, UserRole, VacationStatus
 from utils.metrics import BUSINESS_ACTIONS
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
 
 router = APIRouter(prefix="/v1/vacations", tags=["Vacations"])
+
 
 async def validate_deputy(
     db: AsyncSession,
@@ -68,6 +69,7 @@ async def validate_deputy(
     if deputy_conflict.scalar_one_or_none() is not None:
         raise HTTPException(status_code=409, detail="Заместитель уже назначен на другой отпуск в этот период")
 
+
 @router.post("/", response_model=vac_schema.VacationResponse, status_code=201)
 @limiter.limit("5/second")
 async def create_vacation(
@@ -76,7 +78,8 @@ async def create_vacation(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> vac_model.Vacation:
-    is_worker_request = current_user.role != UserRole.ADMIN
+    can_manage = has_permission(current_user, Permission.VACATIONS_MANAGE)
+    is_worker_request = not can_manage
     if is_worker_request:
         if vacation.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Можно создавать отпуск только для себя")
@@ -98,7 +101,7 @@ async def create_vacation(
         await rabbitmq_client.publish_notification(NotificationEvent(
             user_id=vacation.deputy_user_id,
             title="Назначено замещение",
-            message=f"Вы назначены заместителем на период {vacation.start_date} — {vacation.end_date}.",
+            message=f"Вы назначены заместителем на период {vacation.start_date} - {vacation.end_date}.",
         ))
     if is_worker_request:
         admins_res = await db.execute(
@@ -115,6 +118,7 @@ async def create_vacation(
             ))
     return new_vac
 
+
 @router.get("/", response_model=list[vac_schema.VacationResponse])
 @limiter.limit("5/second")
 async def list_vacations(
@@ -127,22 +131,22 @@ async def list_vacations(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Sequence[vac_model.Vacation]:
-    if current_user.role != UserRole.ADMIN:
-        if user_id is not None and user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Можно просматривать только собственные отпуска")
-        user_id = current_user.id
-        subdivision = None
     return await vac_crud.get_vacations(
-        session=db, subdivision=subdivision, user_id=user_id, status=status,
-        date_from=date_from, date_to=date_to,
+        session=db,
+        subdivision=subdivision,
+        user_id=user_id,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
     )
+
 
 @router.get("/export")
 @limiter.limit("5/minute")
 async def export_vacations_csv(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.VACATIONS_EXPORT))],
     subdivision: str | None = None,
     status: VacationStatus | None = None,
     date_from: date | None = None,
@@ -192,6 +196,7 @@ async def export_vacations_csv(
         headers={"Content-Disposition": "attachment; filename=vacations_export.csv"},
     )
 
+
 @router.get("/my", response_model=list[vac_schema.VacationResponse])
 @limiter.limit("5/second")
 async def my_vacations(
@@ -200,6 +205,7 @@ async def my_vacations(
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> Sequence[vac_model.Vacation]:
     return await vac_crud.get_vacations(session=db, user_id=current_user.id)
+
 
 @router.get("/status/{user_id}")
 @limiter.limit("10/second")
@@ -229,6 +235,7 @@ async def employee_absence_status(
         "deputy_user_id": vacation.deputy_user_id if vacation else None,
     }
 
+
 @router.get("/deputy-availability")
 @limiter.limit("10/second")
 async def deputy_availability(
@@ -242,7 +249,7 @@ async def deputy_availability(
 ) -> dict[str, Any]:
     if end_date < start_date:
         raise HTTPException(status_code=400, detail="Некорректный период")
-    if current_user.role != UserRole.ADMIN:
+    if not has_permission(current_user, Permission.VACATIONS_MANAGE):
         owner_user_id = current_user.id
     deputy = await user_crud.get_user(session=db, user_id=deputy_user_id)
     if deputy is None:
@@ -280,7 +287,7 @@ async def update_vacation(
     vacation_id: int,
     vacation: vac_schema.VacationUpdate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.VACATIONS_MANAGE))],
 ) -> vac_model.Vacation:
     existing = await vac_crud.get_vacation(session=db, vacation_id=vacation_id)
     if existing is None:
@@ -309,7 +316,7 @@ async def update_vacation(
         await rabbitmq_client.publish_notification(NotificationEvent(
             user_id=updated_vac.deputy_user_id,
             title="Назначено замещение",
-            message=f"Вы назначены заместителем на период {updated_vac.start_date} — {updated_vac.end_date}.",
+            message=f"Вы назначены заместителем на период {updated_vac.start_date} - {updated_vac.end_date}.",
         ))
     return updated_vac
 
@@ -325,7 +332,7 @@ async def delete_vacation(
     existing = await vac_crud.get_vacation(session=db, vacation_id=vacation_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="Not found")
-    if current_user.role != UserRole.ADMIN:
+    if not has_permission(current_user, Permission.VACATIONS_MANAGE):
         if existing.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Можно отменять только собственные заявки на отпуск")
         if existing.status != VacationStatus.PLANNED:

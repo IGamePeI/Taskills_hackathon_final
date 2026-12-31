@@ -1,199 +1,136 @@
 #!/bin/sh
-set -eu
+set -e
 
-BASE_URL="${BASE_URL:-http://backend:8090/v1}"
+API="http://backend:8090/v1"
 ADMIN_PHONE="79990000001"
-ADMIN_PASS="Admin12345"
-COOKIE_FILE=$(mktemp)
-TMP_DIR=$(mktemp -d)
-
-cleanup() {
-  rm -f "$COOKIE_FILE"
-  rm -rf "$TMP_DIR"
-}
-trap cleanup EXIT
+ADMIN_PASS="AdminPass123!"
+COOKIE_JAR="/tmp/cookies.txt"
 
 echo "seed start"
 
-LOGIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/auth/login" \
+curl -s -o /dev/null -X POST "$API/users/" \
   -H "Content-Type: application/json" \
-  -d '{"phone_number": "'"$ADMIN_PHONE"'", "password": "'"$ADMIN_PASS"'"}')
+  -d "{
+    \"name\": \"Александр\",
+    \"last_name\": \"Смирнов\",
+    \"patronymic\": \"Сергеевич\",
+    \"email\": \"a.smirnov@example.com\",
+    \"phone_number\": \"$ADMIN_PHONE\",
+    \"password\": \"$ADMIN_PASS\",
+    \"position\": \"Руководитель портала\",
+    \"subdivision\": \"Администрация\",
+    \"birth_date\": \"1988-05-14\"
+  }"
 
-if [ "$LOGIN_STATUS" = "200" ]; then
-  echo "database already seeded"
-  echo "admin login: $ADMIN_PHONE"
-  echo "admin password: $ADMIN_PASS"
-  exit 0
-fi
-
-curl -fsS -X POST "$BASE_URL/users/" \
+curl -s -o /dev/null -c "$COOKIE_JAR" -X POST "$API/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{
-    "name": "Александр",
-    "last_name": "Смирнов",
-    "patronymic": "Викторович",
-    "email": "admin@corp-portal.ru",
-    "phone_number": "'"$ADMIN_PHONE"'",
-    "password": "'"$ADMIN_PASS"'",
-    "position": "Руководитель ИТ-департамента",
-    "role": "admin",
-    "subdivision": "Разработка",
-    "birth_date": "1988-05-14"
-  }' > /dev/null
-sleep 0.3
+  -d "{\"phone_number\": \"$ADMIN_PHONE\", \"password\": \"$ADMIN_PASS\"}"
 
-curl -fsS -c "$COOKIE_FILE" -X POST "$BASE_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d '{"phone_number": "'"$ADMIN_PHONE"'", "password": "'"$ADMIN_PASS"'"}' > /dev/null
-sleep 0.3
-
-BDAY_1="1994-$(date -d "+2 days" +%m-%d)"
-BDAY_2="1991-$(date -d "+6 days" +%m-%d)"
-BDAY_3="1996-$(date -d "+11 days" +%m-%d)"
-
-create_worker() {
-  sleep 0.3
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/users/" \
+create_user() {
+  curl -s -b "$COOKIE_JAR" -X POST "$API/users/" \
     -H "Content-Type: application/json" \
     -d "$1" | jq -r '.id'
 }
 
-U_DEV1=$(create_worker '{
-  "name": "Елена", "last_name": "Соколова", "patronymic": "Андреевна",
-  "email": "sokolova@corp-portal.ru", "phone_number": "79990000002", "password": "User12345",
-  "position": "Senior Backend-разработчик", "role": "worker", "subdivision": "Разработка",
-  "birth_date": "'"$BDAY_1"'"
-}')
+U2=$(create_user '{"name":"Елена","last_name":"Кузнецова","patronymic":"Андреевна","email":"e.kuznetsova@example.com","phone_number":"79990000002","password":"UserPass123!","position":"HR-директор","role":"worker","permissions":["users:manage","vacations:manage","vacations:export"],"subdivision":"Отдел кадров","birth_date":"1990-08-22"}')
+U3=$(create_user '{"name":"Дмитрий","last_name":"Попов","patronymic":"Игоревич","email":"d.popov@example.com","phone_number":"79990000003","password":"UserPass123!","position":"Специалист по кадрам","role":"worker","permissions":["vacations:manage"],"subdivision":"Отдел кадров","birth_date":"1994-11-03"}')
+U4=$(create_user '{"name":"Ольга","last_name":"Васильева","patronymic":"Николаевна","email":"o.vasilieva@example.com","phone_number":"79990000004","password":"UserPass123!","position":"Ведущий документовед","role":"worker","permissions":["docs:create","docs:update","docs:delete"],"subdivision":"Канцелярия","birth_date":"1987-02-19"}')
+U5=$(create_user '{"name":"Максим","last_name":"Соколов","patronymic":"Викторович","email":"m.sokolov@example.com","phone_number":"79990000005","password":"UserPass123!","position":"Старший разработчик","role":"worker","permissions":["articles:delete","articles:restore"],"subdivision":"ИТ-отдел","birth_date":"1992-07-11"}')
 
-U_DEV2=$(create_worker '{
-  "name": "Дмитрий", "last_name": "Козлов", "patronymic": "Сергеевич",
-  "email": "kozlov@corp-portal.ru", "phone_number": "79990000003", "password": "User12345",
-  "position": "Frontend-разработчик", "role": "worker", "subdivision": "Разработка",
-  "birth_date": "1995-09-22"
-}')
+sleep 1
 
-U_HR1=$(create_worker '{
-  "name": "Мария", "last_name": "Волкова", "patronymic": "Игоревна",
-  "email": "volkova@corp-portal.ru", "phone_number": "79990000004", "password": "User12345",
-  "position": "HR-бизнес-партнёр", "role": "worker", "subdivision": "HR и кадры",
-  "birth_date": "'"$BDAY_2"'"
-}')
+U6=$(create_user '{"name":"Анна","last_name":"Морозова","patronymic":"Дмитриевна","email":"a.morozova@example.com","phone_number":"79990000006","password":"UserPass123!","position":"Системный аналитик","role":"worker","permissions":[],"subdivision":"ИТ-отдел","birth_date":"1995-03-28"}')
+U7=$(create_user '{"name":"Игорь","last_name":"Новиков","patronymic":"Олегович","email":"i.novikov@example.com","phone_number":"79990000007","password":"UserPass123!","position":"DevOps-инженер","role":"worker","permissions":[],"subdivision":"ИТ-отдел","birth_date":"1991-12-05"}')
+U8=$(create_user '{"name":"Наталья","last_name":"Федорова","patronymic":"Павловна","email":"n.fedorova@example.com","phone_number":"79990000008","password":"UserPass123!","position":"Главный бухгалтер","role":"worker","permissions":["docs:create","docs:update"],"subdivision":"Бухгалтерия","birth_date":"1985-09-17"}')
+U9=$(create_user '{"name":"Сергей","last_name":"Волков","patronymic":"Алексеевич","email":"s.volkov@example.com","phone_number":"79990000009","password":"UserPass123!","position":"Бухгалтер","role":"worker","permissions":[],"subdivision":"Бухгалтерия","birth_date":"1993-04-09"}')
 
-U_HR2=$(create_worker '{
-  "name": "Ольга", "last_name": "Морозова", "patronymic": "Павловна",
-  "email": "morozova@corp-portal.ru", "phone_number": "79990000005", "password": "User12345",
-  "position": "Специалист по подбору персонала", "role": "worker", "subdivision": "HR и кадры",
-  "birth_date": "1993-02-18"
-}')
+sleep 1
 
-U_MKT1=$(create_worker '{
-  "name": "Артём", "last_name": "Лебедев", "patronymic": "Николаевич",
-  "email": "lebedev@corp-portal.ru", "phone_number": "79990000006", "password": "User12345",
-  "position": "Руководитель отдела маркетинга", "role": "worker", "subdivision": "Маркетинг",
-  "birth_date": "'"$BDAY_3"'"
-}')
+U10=$(create_user '{"name":"Татьяна","last_name":"Лебедева","patronymic":"Юрьевна","email":"t.lebedeva@example.com","phone_number":"79990000010","password":"UserPass123!","position":"Менеджер по продажам","role":"worker","permissions":[],"subdivision":"Отдел продаж","birth_date":"1996-06-30"}')
+U11=$(create_user '{"name":"Павел","last_name":"Козлов","patronymic":"Евгеньевич","email":"p.kozlov@example.com","phone_number":"79990000011","password":"UserPass123!","position":"Руководитель продаж","role":"worker","permissions":["vacations:export"],"subdivision":"Отдел продаж","birth_date":"1989-01-12"}')
+U12=$(create_user '{"name":"Мария","last_name":"Егорова","patronymic":"Сергеевна","email":"m.egorova@example.com","phone_number":"79990000012","password":"UserPass123!","position":"Юрист","role":"worker","permissions":["docs:create"],"subdivision":"Юридический отдел","birth_date":"1991-10-25"}')
 
-U_MKT2=$(create_worker '{
-  "name": "Анна", "last_name": "Новикова", "patronymic": "Дмитриевна",
-  "email": "novikova@corp-portal.ru", "phone_number": "79990000007", "password": "User12345",
-  "position": "Контент-менеджер", "role": "worker", "subdivision": "Маркетинг",
-  "birth_date": "1997-11-03"
-}')
+sleep 1
 
-for i in 1 2 3; do
-  sleep 0.3
-  case $i in
-    1) NAME="Иван"; LAST="Петров"; PAT="Олегович"; MAIL="petrov.new@corp-portal.ru"; PHONE="79990000011"; POS="QA-инженер"; SUB="Разработка" ;;
-    2) NAME="Светлана"; LAST="Кузнецова"; PAT="Алексеевна"; MAIL="kuznetsova.new@corp-portal.ru"; PHONE="79990000012"; POS="Бухгалтер"; SUB="Финансы" ;;
-    3) NAME="Максим"; LAST="Попов"; PAT="Евгеньевич"; MAIL="popov.new@corp-portal.ru"; PHONE="79990000013"; POS="Системный аналитик"; SUB="Разработка" ;;
-  esac
-
-  curl -fsS -X POST "$BASE_URL/users/" \
-    -H "Content-Type: application/json" \
-    -d '{
-      "name": "'"$NAME"'", "last_name": "'"$LAST"'", "patronymic": "'"$PAT"'",
-      "email": "'"$MAIL"'", "phone_number": "'"$PHONE"'", "password": "User12345",
-      "position": "'"$POS"'", "role": "worker", "subdivision": "'"$SUB"'"
-    }' > /dev/null
-done
+curl -s -o /dev/null -X POST "$API/users/" -H "Content-Type: application/json" -d '{"name":"Кирилл","last_name":"Зайцев","patronymic":"Романович","email":"k.zaytsev@example.com","phone_number":"79990000013","password":"UserPass123!","position":"Стажер-разработчик","subdivision":"ИТ-отдел","birth_date":"2001-05-04"}'
+curl -s -o /dev/null -X POST "$API/users/" -H "Content-Type: application/json" -d '{"name":"Виктория","last_name":"Павлова","patronymic":"Ивановна","email":"v.pavlova@example.com","phone_number":"79990000014","password":"UserPass123!","position":"Маркетолог","subdivision":"Отдел продаж","birth_date":"1998-08-15"}'
 
 create_article() {
-  sleep 0.3
-  PAYLOAD=$(jq -n --arg cat "$1" --arg title "$2" --arg content "$3" \
-    '{category: $cat, title: $title, content: $content}')
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/articles/" \
+  curl -s -b "$COOKIE_JAR" -X POST "$API/articles/" \
     -H "Content-Type: application/json" \
-    -d "$PAYLOAD" | jq -r '.id'
+    -d "$1" | jq -r '.id'
 }
 
-ART_1=$(create_article "Онбординг" "Добро пожаловать в компанию: чек-лист первой недели" "В первый рабочий день получите пропуск на ресепшене, настройте корпоративную почту и подключитесь к рабочим чатам. Встреча с наставником запланирована в календаре.")
-ART_2=$(create_article "ИТ и безопасность" "Инструкция по настройке корпоративного VPN" "1. Скачайте клиент WireGuard.\n2. Запросите конфигурационный файл у ИТ-отдела.\n3. Включите двухфакторную аутентификацию в личном кабинете.")
-ART_3=$(create_article "HR и льготы" "Как оформить полис ДМС и компенсацию спорта" "Полис ДМС оформляется автоматически после прохождения испытательного срока (3 месяца). Для компенсации фитнеса приложите чек в заявке до 25 числа текущего месяца.")
-ART_4=$(create_article "Регламенты" "Правила оформления отпусков и назначения заместителей" "Заявка на ежегодный оплачиваемый отпуск подаётся не позднее чем за 14 календарных дней. Обязательно выберите заместителя из вашего подразделения, у которого нет пересечений по датам.")
-ART_5=$(create_article "Офис" "График работы офиса, переговорные и парковка" "Офис открыт с 08:00 до 21:00 по будням. Бронирование переговорных комнат осуществляется через корпоративный календарь минимум за 30 минут до встречи.")
-ART_6=$(create_article "Разработка" "Стандарты Code Review и релизный цикл" "Все изменения проходят через Pull Request с обязательным ревью минимум от одного коллеги из команды. Релизы в продакшн проводятся по вторникам и четвергам до 16:00.")
+A1=$(create_article '{"category":"Онбординг","title":"Добро пожаловать в компанию","content":"В этой статье собраны первые шаги для нового сотрудника: получение пропусков, настройка корпоративной почты, знакомство с командой и график адаптации на испытательный срок."}')
+A2=$(create_article '{"category":"ИТ и доступ","title":"Настройка VPN и рабочих сервисов","content":"Для подключения к внутреннему контуру используйте корпоративный клиент WireGuard. Конфигурационный файл запрашивается через заявку в ИТ-отдел."}')
+A3=$(create_article '{"category":"Кадры","title":"Правила оформления отпусков и отгулов","content":"Заявка на ежегодный оплачиваемый отпуск подается не позднее чем за 14 календарных дней. Перед отправкой обязательно согласуйте заместителя из своего подразделения."}')
+A4=$(create_article '{"category":"Безопасность","title":"Политика информационной безопасности","content":"Запрещается передавать пароли третьим лицам, использовать личные облачные хранилища для рабочих документов и подключать неизвестные USB-носители."}')
 
-sleep 0.3
-curl -fsS -b "$COOKIE_FILE" -X PATCH "$BASE_URL/articles/$ART_1" \
+sleep 1
+
+A5=$(create_article '{"category":"Финансы","title":"Компенсация командировочных расходов","content":"Для возмещения расходов на проезд и проживание предоставьте оригиналы чеков и посадочных талонов в бухгалтерию в течение 3 рабочих дней после возвращения."}')
+A6=$(create_article '{"category":"Офис","title":"Регламент бронирования переговорных комнат","content":"Бронирование осуществляется в корпоративном календаре. Если встреча отменяется, пожалуйста, освободите слот минимум за 30 минут до начала."}')
+
+curl -s -o /dev/null -b "$COOKIE_JAR" -X PATCH "$API/articles/$A3" \
   -H "Content-Type: application/json" \
-  -d '{"content": "Обновлено: В первый рабочий день получите пропуск на ресепшене, настройте корпоративную почту, VPN и подключитесь к рабочим чатам. Встреча с наставником запланирована в календаре."}' > /dev/null
+  -d '{"content":"Заявка на ежегодный оплачиваемый отпуск подается не позднее чем за 14 календарных дней. Перед отправкой обязательно выберите заместителя из своего подразделения в графике отпусков."}'
+
+printf "Правила внутреннего трудового распорядка организации.\nРабочий день с 09:00 до 18:00, перерыв на обед 1 час." > /tmp/doc1.txt
+printf "Инструкция по охране труда и технике безопасности на рабочем месте.\nОбязательна к ознакомлению всем сотрудникам." > /tmp/doc2.txt
+printf "Шаблон заявления на предоставление ежегодного оплачиваемого отпуска.\nЗаполняется в электронном виде." > /tmp/doc3.txt
+printf "Положение о премировании и материальном стимулировании работников компании." > /tmp/doc4.txt
+printf "Регламент работы с персональными данными клиентов и сотрудников (152-ФЗ)." > /tmp/doc5.txt
+printf "График дежурств службы технической поддержки на текущий квартал." > /tmp/doc6.txt
 
 upload_doc() {
-  sleep 0.3
-  FILEPATH="$TMP_DIR/$4"
-  printf "%b" "$6" > "$FILEPATH"
-
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/docs/" \
+  curl -s -b "$COOKIE_JAR" -X POST "$API/docs/" \
     -F "title=$1" \
     -F "category=$2" \
     -F "description=$3" \
-    -F "file=@$FILEPATH;type=$5" | jq -r '.id'
+    -F "file=@$4;type=text/plain" | jq -r '.id'
 }
 
-DOC_1=$(upload_doc "Правила внутреннего трудового распорядка" "Кадровые документы" "Актуальная редакция ПВТР на текущий год" "pvtr_2026.txt" "text/plain" "ПРАВИЛА ВНУТРЕННЕГО ТРУДОВОГО РАСПОРЯДКА\n1. Общие положения.\n2. Режим рабочего времени: с 10:00 до 19:00.")
-DOC_2=$(upload_doc "Шаблон заявления на ежегодный отпуск" "Шаблоны заявлений" "Бланк для заполнения при уходе в оплачиваемый отпуск" "vacation_template.txt" "text/plain" "Генеральному директору ООО Корпоративный Портал\nОт: ____________________\nЗАЯВЛЕНИЕ\nПрошу предоставить ежегодный оплачиваемый отпуск...")
-DOC_3=$(upload_doc "Справочник внутренних добавочных номеров" "Справочники" "Таблица экстренных и дежурных контактов офиса" "internal_phones.csv" "text/csv" "Отдел;Контакт;Добавочный\nРесепшн;Дежурный администратор;101\nИТ-поддержка;Хелпдеск;202\nБухгалтерия;Расчётный отдел;303")
-DOC_4=$(upload_doc "Регламент информационной безопасности" "Безопасность" "Требования к парольной политике и работе с конфиденциальными данными" "security_policy.txt" "text/plain" "РЕГЛАМЕНТ ИБ\n1. Запрещается передавать учётные данные третьим лицам.\n2. Блокировка экрана при уходе с рабочего места обязательна.")
-DOC_5=$(upload_doc "Положение о командировках и суточных" "Финансы" "Лимиты на проживание, билеты и порядок сдачи авансового отчёта" "business_trips.txt" "text/plain" "ПОЛОЖЕНИЕ О КОМАНДИРОВКАХ\nСуточные по РФ составляют 1500 руб./день. Авансовый отчёт сдаётся в течение 3 рабочих дней.")
-DOC_6=$(upload_doc "Брендбук и гайдлайн по оформлению презентаций" "Маркетинг" "Фирменные цвета, шрифты и правила использования логотипа" "brandbook_summary.txt" "text/plain" "ФИРМЕННЫЙ СТИЛЬ\nОсновной цвет: #1E40AF\nАкцентный цвет: #10B981\nОсновной шрифт: Inter")
+D1=$(upload_doc "Правила трудового распорядка" "Регламенты" "Базовый регламент рабочего времени и дисциплины" "/tmp/doc1.txt")
+D2=$(upload_doc "Инструкция по охране труда" "Безопасность" "Обязательный инструктаж для всех подразделений" "/tmp/doc2.txt")
+D3=$(upload_doc "Шаблон заявления на отпуск" "Кадры" "Актуальный бланк для оформления отпуска" "/tmp/doc3.txt")
+D4=$(upload_doc "Положение о премировании" "Финансы" "Порядок начисления квартальных и годовых премий" "/tmp/doc4.txt")
+
+sleep 1
+
+D5=$(upload_doc "Политика обработки ПДн" "Юридические" "Требования по защите персональных данных" "/tmp/doc5.txt")
+D6=$(upload_doc "График дежурств ИТ-поддержки" "ИТ" "Контакты дежурных инженеров в нерабочее время" "/tmp/doc6.txt")
 
 create_vacation() {
-  sleep 0.3
-  D_START=$(date -d "$3 days" +%Y-%m-%d)
-  D_END=$(date -d "$4 days" +%Y-%m-%d)
-
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/vacations/" \
+  curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$API/vacations/" \
     -H "Content-Type: application/json" \
-    -d "{
-      \"user_id\": $1,
-      \"deputy_user_id\": $2,
-      \"start_date\": \"$D_START\",
-      \"end_date\": \"$D_END\",
-      \"status\": \"$5\"
-    }" > /dev/null
+    -d "$1"
 }
 
-create_vacation "$U_DEV1" "$U_DEV2" "-2" "+5" "approved"
-create_vacation "$U_DEV2" "$U_DEV1" "+15" "+28" "approved"
-create_vacation "$U_HR1" "$U_HR2" "+10" "+20" "planned"
-create_vacation "$U_HR2" "$U_HR1" "+30" "+40" "approved"
-create_vacation "$U_MKT1" "$U_MKT2" "+7" "+14" "planned"
-create_vacation "$U_MKT2" "null" "+45" "+52" "rejected"
+create_vacation "{\"user_id\":$U5,\"deputy_user_id\":$U6,\"start_date\":\"2027-01-11\",\"end_date\":\"2027-01-24\",\"status\":\"approved\"}"
+create_vacation "{\"user_id\":$U6,\"deputy_user_id\":$U7,\"start_date\":\"2027-02-01\",\"end_date\":\"2027-02-14\",\"status\":\"approved\"}"
+create_vacation "{\"user_id\":$U7,\"deputy_user_id\":$U5,\"start_date\":\"2027-03-10\",\"end_date\":\"2027-03-23\",\"status\":\"planned\"}"
+create_vacation "{\"user_id\":$U2,\"deputy_user_id\":$U3,\"start_date\":\"2027-01-18\",\"end_date\":\"2027-01-31\",\"status\":\"approved\"}"
 
-for aid in "$ART_1" "$ART_2" "$ART_4"; do
-  sleep 0.2
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/favorites/toggle" \
-    -H "Content-Type: application/json" \
-    -d "{\"target_type\": \"article\", \"target_id\": $aid}" > /dev/null
-done
+sleep 1
 
-for did in "$DOC_1" "$DOC_3"; do
-  sleep 0.2
-  curl -fsS -b "$COOKIE_FILE" -X POST "$BASE_URL/favorites/toggle" \
-    -H "Content-Type: application/json" \
-    -d "{\"target_type\": \"document\", \"target_id\": $did}" > /dev/null
-done
+create_vacation "{\"user_id\":$U3,\"deputy_user_id\":$U2,\"start_date\":\"2027-02-15\",\"end_date\":\"2027-02-28\",\"status\":\"planned\"}"
+create_vacation "{\"user_id\":$U8,\"deputy_user_id\":$U9,\"start_date\":\"2027-04-05\",\"end_date\":\"2027-04-18\",\"status\":\"approved\"}"
+create_vacation "{\"user_id\":$U9,\"deputy_user_id\":$U8,\"start_date\":\"2027-05-10\",\"end_date\":\"2027-05-23\",\"status\":\"planned\"}"
+create_vacation "{\"user_id\":$U10,\"deputy_user_id\":$U11,\"start_date\":\"2027-03-01\",\"end_date\":\"2027-03-14\",\"status\":\"approved\"}"
 
-echo "seed complete"
+sleep 1
+
+create_vacation "{\"user_id\":$U11,\"deputy_user_id\":$U10,\"start_date\":\"2027-06-01\",\"end_date\":\"2027-06-14\",\"status\":\"planned\"}"
+create_vacation "{\"user_id\":$U4,\"start_date\":\"2027-04-12\",\"end_date\":\"2027-04-25\",\"status\":\"approved\"}"
+create_vacation "{\"user_id\":$U12,\"start_date\":\"2027-05-17\",\"end_date\":\"2027-05-30\",\"status\":\"planned\"}"
+
+curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$API/favorites/toggle" -H "Content-Type: application/json" -d "{\"target_type\":\"article\",\"target_id\":$A1}"
+curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$API/favorites/toggle" -H "Content-Type: application/json" -d "{\"target_type\":\"article\",\"target_id\":$A3}"
+curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$API/favorites/toggle" -H "Content-Type: application/json" -d "{\"target_type\":\"document\",\"target_id\":$D1}"
+curl -s -o /dev/null -b "$COOKIE_JAR" -X POST "$API/favorites/toggle" -H "Content-Type: application/json" -d "{\"target_type\":\"document\",\"target_id\":$D3}"
+
+rm -f "$COOKIE_JAR" /tmp/doc1.txt /tmp/doc2.txt /tmp/doc3.txt /tmp/doc4.txt /tmp/doc5.txt /tmp/doc6.txt
+
+echo "seed compleate"
 echo "admin login: $ADMIN_PHONE"
 echo "admin password: $ADMIN_PASS"

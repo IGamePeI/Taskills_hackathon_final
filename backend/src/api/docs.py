@@ -21,7 +21,8 @@ from models import document as doc_model
 from models import user as user_model
 from schemas import document as doc_schema
 from schemas.notification import NotificationEvent
-from utils.auth import get_current_admin, get_current_user
+from utils.auth import get_current_user, require_permission
+from utils.enums import Permission
 from utils.metrics import BUSINESS_ACTIONS, CACHE_OPS, DOC_UPLOAD_SIZE
 from utils.modules.limiter import limiter
 from utils.modules.rabbitmq import rabbitmq_client
@@ -46,6 +47,7 @@ ALLOWED_MIME_TYPES: set[str] = {
     "application/zip",
 }
 
+
 @router.post("/", response_model=doc_schema.DocumentResponse, status_code=201)
 @limiter.limit("5/second")
 async def upload_document(
@@ -54,7 +56,7 @@ async def upload_document(
     category: Annotated[str, Form(...)],
     file: Annotated[UploadFile, File(...)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.DOCS_CREATE))],
     description: Annotated[str | None, Form()] = None,
 ) -> doc_model.Document:
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
@@ -112,6 +114,7 @@ async def upload_document(
     )
     return new_doc
 
+
 @router.get("/", response_model=list[doc_schema.DocumentResponse])
 @limiter.limit("5/second")
 async def list_documents(
@@ -124,6 +127,7 @@ async def list_documents(
     return await doc_crud.get_documents(
         session=db, category=category, search=search
     )
+
 
 @router.get("/{doc_id}", response_model=doc_schema.DocumentCard)
 @limiter.limit("5/second")
@@ -166,6 +170,7 @@ async def read_document(
     )
     return card_data
 
+
 @router.patch("/{doc_id}", response_model=doc_schema.DocumentResponse)
 @limiter.limit("5/second")
 async def update_document(
@@ -174,7 +179,7 @@ async def update_document(
     doc: doc_schema.DocumentUpdate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.DOCS_UPDATE))],
 ) -> doc_model.Document:
     updated_doc: doc_model.Document | None = await doc_crud.update_document(
         session=db, doc_id=doc_id, doc=doc
@@ -184,6 +189,7 @@ async def update_document(
     await redis.delete(f"doc:{doc_id}")
     return updated_doc
 
+
 @router.delete("/{doc_id}", status_code=204)
 @limiter.limit("5/second")
 async def delete_document(
@@ -191,7 +197,7 @@ async def delete_document(
     doc_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.DOCS_DELETE))],
 ) -> None:
     deleted_doc: doc_model.Document | None = await doc_crud.delete_document(
         session=db, doc_id=doc_id

@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, Enum, String, text
+from sqlalchemy import JSON, Boolean, Date, Enum, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.db import Base
@@ -20,6 +20,9 @@ class User(Base):
     position: Mapped[str] = mapped_column(String(100), nullable=False)
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole), default=UserRole.WORKER, nullable=False
+    )
+    permissions: Mapped[list[str]] = mapped_column(
+        JSON, default=list, server_default=text("'[]'::json"), nullable=False
     )
     subdivision: Mapped[str] = mapped_column(String(100), nullable=False)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)

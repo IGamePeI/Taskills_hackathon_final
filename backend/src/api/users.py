@@ -15,17 +15,20 @@ from utils.auth import (
     get_current_admin,
     get_current_user,
     get_optional_current_user,
+    require_permission,
 )
-from utils.enums import UserRole
+from utils.enums import (
+    ALL_PERMISSIONS,
+    DEFAULT_WORKER_PERMISSIONS,
+    Permission,
+    UserRole,
+)
 from utils.metrics import CACHE_OPS
 from utils.modules.limiter import limiter
 from utils.modules.redis import get_redis
 from utils.modules.s3 import s3_client
 
 router = APIRouter(prefix="/v1/users", tags=["Users"])
-
-ALLOWED_AVATAR_TYPES: set[str] = {"image/jpeg", "image/png", "image/webp"}
-MAX_AVATAR_BYTES: int = 5 * 1024 * 1024
 
 
 @router.post("/", response_model=user_schema.UserOut, status_code=201)
@@ -36,18 +39,22 @@ async def create_user(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     current_user: Annotated[user_model.User | None, Depends(get_optional_current_user)],
 ) -> user_model.User:
-    user_count = await db.scalar(select(func.count()).select_from(user_model.User))
+    user_count: int | None = await db.scalar(select(func.count()).select_from(user_model.User))
 
     if not user_count:
-        user = user.model_copy(update={"role": UserRole.ADMIN})
+        user = user.model_copy(
+            update={"role": UserRole.ADMIN, "permissions": list(ALL_PERMISSIONS)}
+        )
         is_approved = True
     elif current_user is not None and current_user.role == UserRole.ADMIN:
         is_approved = True
     else:
-        user = user.model_copy(update={"role": UserRole.WORKER})
+        user = user.model_copy(
+            update={"role": UserRole.WORKER, "permissions": list(DEFAULT_WORKER_PERMISSIONS)}
+        )
         is_approved = False
 
-    existing_phone = await user_crud.get_user_by_phone_number(
+    existing_phone: user_model.User | None = await user_crud.get_user_by_phone_number(
         session=db, phone_number=user.phone_number
     )
     if existing_phone:
@@ -55,7 +62,7 @@ async def create_user(
             status_code=400, detail="Phone number already registered"
         )
 
-    existing_email = await user_crud.get_user_by_email(
+    existing_email: user_model.User | None = await user_crud.get_user_by_email(
         session=db, email=user.email
     )
     if existing_email:
@@ -68,12 +75,42 @@ async def create_user(
     )
 
 
+@router.get("/permissions")
+@limiter.limit("10/second")
+async def get_available_permissions(
+    request: Request,
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+) -> list[str]:
+    return list(ALL_PERMISSIONS)
+
+
+@router.put("/{user_id}/permissions", response_model=user_schema.UserOut)
+@limiter.limit("5/second")
+async def set_user_permissions(
+    request: Request,
+    user_id: int,
+    permissions: list[Permission],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+) -> user_model.User:
+    updated_user: user_model.User | None = await user_crud.update_user(
+        session=db,
+        user_id=user_id,
+        user=user_schema.UserUpdate(permissions=permissions),
+    )
+    if updated_user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    await redis.delete(f"user:{user_id}")
+    return updated_user
+
+
 @router.get("/pending", response_model=list[user_schema.UserOut])
 @limiter.limit("10/second")
 async def list_pending_users(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.USERS_MANAGE))],
 ) -> Sequence[user_model.User]:
     return await user_crud.get_pending_users(session=db)
 
@@ -85,9 +122,9 @@ async def approve_user(
     user_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.USERS_MANAGE))],
 ) -> user_model.User:
-    approved_user = await user_crud.approve_user(session=db, user_id=user_id)
+    approved_user: user_model.User | None = await user_crud.approve_user(session=db, user_id=user_id)
     if approved_user is None:
         raise HTTPException(status_code=404, detail="User not found")
     await redis.delete(f"user:{user_id}")
@@ -103,15 +140,15 @@ async def upload_my_avatar(
     redis: Annotated[Redis, Depends(get_redis)],
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> user_model.User:
-    if file.size is not None and file.size > MAX_AVATAR_BYTES:
+    if file.size is not None and file.size > 5242880:
         raise HTTPException(status_code=413, detail="Размер аватара не должен превышать 5 МБ")
-    content_type = file.content_type or ""
-    if content_type not in ALLOWED_AVATAR_TYPES:
+    content_type: str = file.content_type or ""
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="Разрешены только JPEG, PNG и WebP")
 
-    ext = file.filename.split(".")[-1].lower() if file.filename and "." in file.filename else "jpg"
-    new_key = f"avatars/{current_user.id}_{uuid.uuid4()}.{ext}"
-    old_key = current_user.avatar_key
+    ext: str = file.filename.split(".")[-1].lower() if file.filename and "." in file.filename else "jpg"
+    new_key: str = f"avatars/{current_user.id}_{uuid.uuid4()}.{ext}"
+    old_key: str | None = current_user.avatar_key
 
     await s3_client.upload_file(file.file, new_key, content_type)
     try:
@@ -138,7 +175,7 @@ async def delete_my_avatar(
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> None:
     if current_user.avatar_key:
-        old_key = current_user.avatar_key
+        old_key: str = current_user.avatar_key
         current_user.avatar_key = None
         db.add(current_user)
         await db.flush()
@@ -155,17 +192,17 @@ async def get_user_avatar_url(
     redis: Annotated[Redis, Depends(get_redis)],
     current_user: Annotated[user_model.User, Depends(get_current_user)],
 ) -> dict[str, str | None]:
-    cache_key = f"avatar_url:{user_id}"
+    cache_key: str = f"avatar_url:{user_id}"
     cached = await redis.get(cache_key)
     if cached is not None:
         return {"avatar_url": cached or None}
-    db_user = await user_crud.get_user(session=db, user_id=user_id)
+    db_user: user_model.User | None = await user_crud.get_user(session=db, user_id=user_id)
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if not db_user.avatar_key:
         await redis.setex(cache_key, 300, "")
         return {"avatar_url": None}
-    url = await s3_client.get_presigned_url(db_user.avatar_key, expires_in=3600)
+    url: str = await s3_client.get_presigned_url(db_user.avatar_key, expires_in=3600)
     await redis.setex(cache_key, 3000, url)
     return {"avatar_url": url}
 
@@ -238,8 +275,15 @@ async def update_user(
     user: user_schema.UserUpdate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.USERS_MANAGE))],
 ) -> user_model.User:
+    if current_user.role != UserRole.ADMIN:
+        update_fields: dict[str, Any] = user.model_dump(exclude_unset=True)
+        if "role" in update_fields or "permissions" in update_fields:
+            raise HTTPException(
+                status_code=403,
+                detail="Только администратор может изменять роль и права доступа",
+            )
     updated_user: user_model.User | None = await user_crud.update_user(
         session=db, user_id=user_id, user=user
     )
@@ -256,12 +300,12 @@ async def delete_user(
     user_id: int,
     db: Annotated[AsyncSession, Depends(get_db_session)],
     redis: Annotated[Redis, Depends(get_redis)],
-    current_admin: Annotated[user_model.User, Depends(get_current_admin)],
+    current_user: Annotated[user_model.User, Depends(require_permission(Permission.USERS_MANAGE))],
 ) -> None:
-    db_user = await user_crud.get_user(session=db, user_id=user_id)
+    db_user: user_model.User | None = await user_crud.get_user(session=db, user_id=user_id)
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
-    avatar_key = db_user.avatar_key
+    avatar_key: str | None = db_user.avatar_key
     await user_crud.delete_user(session=db, user_id=user_id)
     if avatar_key:
         await s3_client.delete_file(avatar_key)
